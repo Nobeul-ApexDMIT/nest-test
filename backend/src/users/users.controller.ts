@@ -1,3 +1,4 @@
+import { CurrentUser, Public } from '@nestjs/authentication';
 import {
   Body,
   Controller,
@@ -26,6 +27,8 @@ import { UsersService } from './users.service.js';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  // Sign-up: the caller has no token yet.
+  @Public()
   @Post()
   create(
     @Body({ schema: createUserSchema }) body: CreateUser,
@@ -49,15 +52,19 @@ export class UsersController {
 
   @Patch(':id')
   update(
+    @CurrentUser('id') currentUserId: number,
     @Param('id', { schema: userIdSchema }) id: number,
     @Body({ schema: updateUserSchema }) body: UpdateUser,
   ): Promise<UserResponse> {
-    return this.usersService.update(id, body);
+    return this.usersService.update(currentUserId, id, body);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', { schema: userIdSchema }) id: number): Promise<void> {
-    return this.usersService.remove(id);
+  remove(
+    @CurrentUser('id') currentUserId: number,
+    @Param('id', { schema: userIdSchema }) id: number,
+  ): Promise<void> {
+    return this.usersService.remove(currentUserId, id);
   }
 }

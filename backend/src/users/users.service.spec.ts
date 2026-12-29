@@ -1,5 +1,5 @@
 import { PasswordHasher } from '@nestjs/authentication';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { UsersRepository } from './users.repository.js';
 import { UsersService } from './users.service.js';
@@ -62,15 +62,24 @@ describe('UsersService', () => {
     expect(last.nextCursor).toBeNull();
   });
 
+  it("refuses to change someone else's account", async () => {
+    await expect(service.update(1, 2, { name: 'New' })).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(service.remove(1, 2)).rejects.toThrow(ForbiddenException);
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(repository.delete).not.toHaveBeenCalled();
+  });
+
   it('answers not found for a missing user', async () => {
     repository.findById.mockResolvedValue(null);
     repository.update.mockResolvedValue(false);
     repository.delete.mockResolvedValue(false);
 
     await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
-    await expect(service.update(1, { name: 'New' })).rejects.toThrow(
+    await expect(service.update(1, 1, { name: 'New' })).rejects.toThrow(
       NotFoundException,
     );
-    await expect(service.remove(1)).rejects.toThrow(NotFoundException);
+    await expect(service.remove(1, 1)).rejects.toThrow(NotFoundException);
   });
 });

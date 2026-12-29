@@ -2,7 +2,12 @@ import { z } from 'zod';
 
 const name = z.string().trim().min(2).max(100);
 // Lowercased so that the unique index treats A@x.com and a@x.com as one address.
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email());
 const password = z
   .string()
   .min(8)
@@ -13,11 +18,15 @@ const password = z
 export const userIdSchema = z.coerce.number().int().positive();
 
 // strictObject: unknown fields are a 400 rather than silently dropped.
-export const createUserSchema = z.strictObject({ name, email, password });
+export const createUserSchema = z.strictObject({
+  name,
+  email: emailSchema,
+  password,
+});
 export type CreateUser = z.infer<typeof createUserSchema>;
 
 export const updateUserSchema = z
-  .strictObject({ name, email })
+  .strictObject({ name, email: emailSchema })
   .partial()
   .refine((changes) => Object.keys(changes).length > 0, 'Nothing to update');
 export type UpdateUser = z.infer<typeof updateUserSchema>;

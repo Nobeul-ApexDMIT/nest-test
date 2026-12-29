@@ -25,6 +25,16 @@ export class UsersRepository {
     return this.userOrm.findOneBy({ id });
   }
 
+  /** Only for checking a password: the one query that reads the hash. */
+  findCredentials(
+    email: string,
+  ): Promise<Pick<User, 'id' | 'passwordHash'> | null> {
+    return this.userOrm.findOne({
+      where: { email },
+      select: { id: true, passwordHash: true },
+    });
+  }
+
   /** Returns false when there is no such user. */
   async update(
     id: number,

@@ -1,0 +1,36 @@
+import {
+  CurrentUser,
+  Public,
+  type AccessTokenResult,
+} from '@nestjs/authentication';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+} from '@nestjs/common';
+import { toUserResponse, type UserResponse } from '../users/user-response.js';
+import type { User } from '../users/user.entity.js';
+import { loginSchema, type Login } from './auth.schemas.js';
+import { AuthService } from './auth.service.js';
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  login(
+    @Body({ schema: loginSchema }) body: Login,
+  ): Promise<AccessTokenResult> {
+    return this.authService.login(body);
+  }
+
+  @Get('me')
+  me(@CurrentUser() user: User): UserResponse {
+    return toUserResponse(user);
+  }
+}

@@ -1,5 +1,9 @@
 import { PasswordHasher } from '@nestjs/authentication';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   toUserResponse,
   type UserPage,
@@ -42,16 +46,28 @@ export class UsersService {
     return toUserResponse(user);
   }
 
-  async update(id: number, changes: UpdateUser): Promise<UserResponse> {
+  async update(
+    currentUserId: number,
+    id: number,
+    changes: UpdateUser,
+  ): Promise<UserResponse> {
+    assertOwnAccount(currentUserId, id);
     if (!(await this.usersRepository.update(id, changes))) {
       throw new NotFoundException('User not found');
     }
     return this.findOne(id);
   }
 
-  async remove(id: number): Promise<void> {
+  async remove(currentUserId: number, id: number): Promise<void> {
+    assertOwnAccount(currentUserId, id);
     if (!(await this.usersRepository.delete(id))) {
       throw new NotFoundException('User not found');
     }
+  }
+}
+
+function assertOwnAccount(currentUserId: number, id: number): void {
+  if (currentUserId !== id) {
+    throw new ForbiddenException('You can only change your own account');
   }
 }

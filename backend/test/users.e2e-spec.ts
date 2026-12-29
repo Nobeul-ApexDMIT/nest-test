@@ -1,4 +1,4 @@
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, TokenService } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -16,6 +16,23 @@ const jane = {
 describe('Users (e2e)', () => {
   let app: INestApplication<App>;
   const api = () => request(app.getHttpServer());
+
+  /** Signs a user up and returns their id and a client that sends their token. */
+  const signUp = async (email = jane.email) => {
+    const { body } = await api()
+      .post('/users')
+      .send({ ...jane, email })
+      .expect(201);
+    const { accessToken } = await app
+      .get(TokenService)
+      .issue(String(body.data.id));
+    return {
+      id: body.data.id as number,
+      as: request
+        .agent(app.getHttpServer())
+        .set('Authorization', `Bearer ${accessToken}`),
+    };
+  };
 
   beforeEach(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -46,10 +63,17 @@ describe('Users (e2e)', () => {
       updatedAt: expect.any(String),
     });
 
-    const url = `/users/${created.id}`;
-    await api().get(url).expect(200, { statusCode: 200, data: created });
+    const { accessToken } = await app
+      .get(TokenService)
+      .issue(String(created.id));
+    const as = request
+      .agent(app.getHttpServer())
+      .set('Authorization', `Bearer ${accessToken}`);
 
-    const { body: updated } = await api()
+    const url = `/users/${created.id}`;
+    await as.get(url).expect(200, { statusCode: 200, data: created });
+
+    const { body: updated } = await as
       .patch(url)
       .send({ name: 'Jane Smith' })
       .expect(200);
@@ -58,22 +82,21 @@ describe('Users (e2e)', () => {
       email: jane.email,
     });
 
-    await api().delete(url).expect(204, '');
-    await api().get(url).expect(404);
-    await api().patch(url).send({ name: 'Ghost' }).expect(404);
-    await api().delete(url).expect(404);
+    await as.delete(url).expect(204, '');
+    // The account is gone, so its token no longer works.
+    await as.get(url).expect(401);
+
+    const { as: other } = await signUp('other@example.com');
+    await other.get(url).expect(404);
   });
 
   it('pages through users', async () => {
-    for (const n of [1, 2, 3]) {
-      await api()
-        .post('/users')
-        .send({ ...jane, email: `jane${n}@example.com` })
-        .expect(201);
-    }
-    const { body: first } = await api().get('/users?limit=2').expect(200);
+    const { as } = await signUp('jane1@example.com');
+    await signUp('jane2@example.com');
+    await signUp('jane3@example.com');
+    const { body: first } = await as.get('/users?limit=2').expect(200);
     expect(first.data.items).toHaveLength(2);
-    const { body: last } = await api()
+    const { body: last } = await as
       .get(`/users?limit=2&cursor=${first.data.nextCursor}`)
       .expect(200);
     expect(last.data.items).toHaveLength(1);
@@ -87,14 +110,8 @@ describe('Users (e2e)', () => {
       .send({ ...jane, email: 'JANE@example.com' })
       .expect(409);
 
-    const { body: other } = await api()
-      .post('/users')
-      .send({ ...jane, email: 'other@example.com' })
-      .expect(201);
-    await api()
-      .patch(`/users/${other.data.id}`)
-      .send({ email: jane.email })
-      .expect(409);
+    const { id, as } = await signUp('other@example.com');
+    await as.patch(`/users/${id}`).send({ email: jane.email }).expect(409);
   });
 
   it.each([
@@ -111,14 +128,23 @@ describe('Users (e2e)', () => {
   it.each([{}, { name: null }, { password: 'n3wpassword' }])(
     'rejects the update %j',
     async (body) => {
-      await api().patch('/users/1').send(body).expect(400);
+      const { id, as } = await signUp();
+      await as.patch(`/users/${id}`).send(body).expect(400);
     },
   );
 
   it('rejects invalid ids and paging values', async () => {
-    await api().get('/users/abc').expect(400);
-    await api().get('/users/0').expect(400);
-    await api().get('/users?limit=101').expect(400);
+    const { as } = await signUp();
+    await as.get('/users/abc').expect(400);
+    await as.get('/users/0').expect(400);
+    await as.get('/users?limit=101').expect(400);
+  });
+
+  it("forbids changing someone else's account", async () => {
+    const { id } = await signUp();
+    const { as: other } = await signUp('other@example.com');
+    await other.patch(`/users/${id}`).send({ name: 'Hacked' }).expect(403);
+    await other.delete(`/users/${id}`).expect(403);
   });
 
   it('has a migration for every entity change', async () => {
