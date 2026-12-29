@@ -18,7 +18,7 @@ describe('Users (e2e)', () => {
   /** Signs a user up and returns their id and a client that sends their token. */
   const signUp = async (email = jane.email) => {
     const { body } = await api()
-      .post('/users')
+      .post('/api/users')
       .send({ ...jane, email })
       .expect(201);
     const { accessToken } = await app
@@ -42,7 +42,7 @@ describe('Users (e2e)', () => {
 
   it('creates, reads, updates and deletes a user', async () => {
     const { body: createdBody } = await api()
-      .post('/users')
+      .post('/api/users')
       .send({ ...jane, email: ' Jane@Example.com ' })
       .expect(201);
     expect(createdBody.statusCode).toBe(201);
@@ -62,7 +62,7 @@ describe('Users (e2e)', () => {
       .agent(app.getHttpServer())
       .set('Authorization', `Bearer ${accessToken}`);
 
-    const url = `/users/${created.id}`;
+    const url = `/api/users/${created.id}`;
     await as.get(url).expect(200, { statusCode: 200, data: created });
 
     const { body: updated } = await as
@@ -86,24 +86,24 @@ describe('Users (e2e)', () => {
     const { as } = await signUp('jane1@example.com');
     await signUp('jane2@example.com');
     await signUp('jane3@example.com');
-    const { body: first } = await as.get('/users?limit=2').expect(200);
+    const { body: first } = await as.get('/api/users?limit=2').expect(200);
     expect(first.data.items).toHaveLength(2);
     const { body: last } = await as
-      .get(`/users?limit=2&cursor=${first.data.nextCursor}`)
+      .get(`/api/users?limit=2&cursor=${first.data.nextCursor}`)
       .expect(200);
     expect(last.data.items).toHaveLength(1);
     expect(last.data.nextCursor).toBeNull();
   });
 
   it('rejects a duplicate email on create and update', async () => {
-    await api().post('/users').send(jane).expect(201);
+    await api().post('/api/users').send(jane).expect(201);
     await api()
-      .post('/users')
+      .post('/api/users')
       .send({ ...jane, email: 'JANE@example.com' })
       .expect(409);
 
     const { id, as } = await signUp('other@example.com');
-    await as.patch(`/users/${id}`).send({ email: jane.email }).expect(409);
+    await as.patch(`/api/users/${id}`).send({ email: jane.email }).expect(409);
   });
 
   it.each([
@@ -115,31 +115,31 @@ describe('Users (e2e)', () => {
     ['a password without a number', { ...jane, password: 'password' }],
     ['an unknown field', { ...jane, role: 'admin' }],
   ])('rejects %s', async (_, body) => {
-    await api().post('/users').send(body).expect(400);
+    await api().post('/api/users').send(body).expect(400);
   });
 
   it.each([{}, { name: null }, { password: 'n3wpassword' }])(
     'rejects the update %j',
     async (body) => {
       const { id, as } = await signUp();
-      await as.patch(`/users/${id}`).send(body).expect(400);
+      await as.patch(`/api/users/${id}`).send(body).expect(400);
     },
   );
 
   it('rejects invalid ids and paging values', async () => {
     const { as } = await signUp();
-    await as.get('/users/abc').expect(400);
-    await as.get('/users/0').expect(400);
-    await as.get('/users/2147483648').expect(400);
-    await as.get('/users?cursor=2147483648').expect(400);
-    await as.get('/users?limit=101').expect(400);
+    await as.get('/api/users/abc').expect(400);
+    await as.get('/api/users/0').expect(400);
+    await as.get('/api/users/2147483648').expect(400);
+    await as.get('/api/users?cursor=2147483648').expect(400);
+    await as.get('/api/users?limit=101').expect(400);
   });
 
   it("forbids changing someone else's account", async () => {
     const { id } = await signUp();
     const { as: other } = await signUp('other@example.com');
-    await other.patch(`/users/${id}`).send({ name: 'Hacked' }).expect(403);
-    await other.delete(`/users/${id}`).expect(403);
+    await other.patch(`/api/users/${id}`).send({ name: 'Hacked' }).expect(403);
+    await other.delete(`/api/users/${id}`).expect(403);
   });
 
   it('has a migration for every entity change', async () => {

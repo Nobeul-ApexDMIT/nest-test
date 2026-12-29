@@ -12,7 +12,7 @@ describe('Auth (e2e)', () => {
   beforeAll(async () => {
     app = await createTestApp();
     await api()
-      .post('/users')
+      .post('/api/users')
       .send({ name: 'Jane Doe', ...credentials })
       .expect(201);
   });
@@ -23,7 +23,7 @@ describe('Auth (e2e)', () => {
 
   it('logs in and opens protected routes with the token', async () => {
     const { body } = await api()
-      .post('/auth/login')
+      .post('/api/auth/login')
       .send(credentials)
       .expect(200);
     expect(body.data).toEqual({
@@ -32,7 +32,7 @@ describe('Auth (e2e)', () => {
     });
 
     const me = await api()
-      .get('/auth/me')
+      .get('/api/auth/me')
       .set('Authorization', `Bearer ${body.data.accessToken}`)
       .expect(200);
     expect(me.body.data.email).toBe(credentials.email);
@@ -41,22 +41,22 @@ describe('Auth (e2e)', () => {
 
   it('answers a wrong password and an unknown email identically', async () => {
     const wrong = await api()
-      .post('/auth/login')
+      .post('/api/auth/login')
       .send({ ...credentials, password: 'wr0ngpass' })
       .expect(401);
     const unknown = await api()
-      .post('/auth/login')
+      .post('/api/auth/login')
       .send({ ...credentials, email: 'nobody@example.com' })
       .expect(401);
     expect(unknown.body).toEqual(wrong.body);
   });
 
   it.each([
-    ['get', '/auth/me'],
-    ['get', '/users'],
-    ['get', '/users/1'],
-    ['patch', '/users/1'],
-    ['delete', '/users/1'],
+    ['get', '/api/auth/me'],
+    ['get', '/api/users'],
+    ['get', '/api/users/1'],
+    ['patch', '/api/users/1'],
+    ['delete', '/api/users/1'],
   ] as const)('refuses %s %s without a valid token', async (method, url) => {
     await api()[method](url).expect(401);
     await api()

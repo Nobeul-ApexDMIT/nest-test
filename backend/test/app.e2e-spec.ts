@@ -10,9 +10,9 @@ describe('AppController (e2e)', () => {
     app = await createTestApp();
   });
 
-  it('/ (GET)', () => {
+  it('/api (GET)', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .get('/api')
       .expect(200)
       .expect({ statusCode: 200, data: 'Hello World!' });
   });
