@@ -1,8 +1,7 @@
-import type { PERMISSIONS } from '../database/seeds/permissions.seeder.js';
 import type { Role } from './role.entity.js';
 
 /** The names in PermissionsSeeder, so a misspelt one in a check doesn't compile. */
-export type PermissionName = (typeof PERMISSIONS)[number]['name'];
+export type { PermissionName } from '../database/seeds/permissions.seeder.js';
 
 /** Anything with a role: in practice, the signed-in user. */
 export interface RoleHolder {

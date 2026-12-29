@@ -6,17 +6,43 @@ import { Role } from '../../roles/role.entity.js';
 import { setRolePermissions } from '../../roles/set-role-permissions.js';
 
 /**
- * Every permission in the system. After changing this list, run
+ * Every permission in the system, by module. "read" under "users" becomes the
+ * permission "users.read". After changing this list, run
  * "npm run seed:permissions" to update the database and the admin role.
  */
-export const PERMISSIONS = [
-  { name: 'users.read', description: 'View all users' },
-  { name: 'users.update', description: 'Edit other users' },
-  { name: 'users.delete', description: 'Delete other users' },
-  { name: 'roles.read', description: 'View roles and permissions' },
-  { name: 'roles.manage', description: 'Create, edit and delete roles' },
-  { name: 'roles.assign', description: "Change other users' roles" },
-] as const;
+export const PERMISSION_MODULES = {
+  users: {
+    read: 'View all users',
+    update: 'Edit other users',
+    delete: 'Delete other users',
+  },
+  roles: {
+    read: 'View roles and permissions',
+    manage: 'Create, edit and delete roles',
+    assign: "Change other users' roles",
+  },
+} as const;
+
+type Modules = typeof PERMISSION_MODULES;
+/** 'users.read' | 'users.update' | ... */
+export type PermissionName = {
+  [M in keyof Modules]: `${M}.${keyof Modules[M] & string}`;
+}[keyof Modules];
+
+export type PermissionSeed = Pick<
+  Permission,
+  'module' | 'name' | 'description'
+>;
+
+export const PERMISSIONS: PermissionSeed[] = Object.entries(
+  PERMISSION_MODULES,
+).flatMap(([module, actions]) =>
+  Object.entries(actions).map(([action, description]) => ({
+    module,
+    name: `${module}.${action}`,
+    description,
+  })),
+);
 
 export interface PermissionsSeedResult {
   added: string[];
@@ -33,15 +59,13 @@ export class PermissionsSeeder {
    * of it. Other roles never gain anything; they only lose what no longer
    * exists. One transaction, so a failure changes nothing.
    */
-  run(
-    list: readonly { name: string; description: string }[] = PERMISSIONS,
-  ): Promise<PermissionsSeedResult> {
+  run(list: PermissionSeed[] = PERMISSIONS): Promise<PermissionsSeedResult> {
     return this.dataSource.transaction(async (manager) => {
       const names = list.map(({ name }) => name);
       const existing = await manager.find(Permission);
       const existingNames = existing.map(({ name }) => name);
 
-      await manager.upsert(Permission, [...list], ['name']);
+      await manager.upsert(Permission, list, ['name']);
       // Also takes them away from every role (ON DELETE CASCADE).
       await manager.delete(Permission, { name: Not(In(names)) });
 

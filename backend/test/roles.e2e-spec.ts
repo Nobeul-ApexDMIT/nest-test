@@ -101,9 +101,13 @@ describe('Roles and permissions (e2e)', () => {
     // One added, one removed, one with a new description.
     const list = [
       ...PERMISSIONS.filter(({ name }) => name !== 'users.update').map(
-        ({ name }) => ({ name, description: `New: ${name}` }),
+        ({ module, name }) => ({ module, name, description: `New: ${name}` }),
       ),
-      { name: 'products.create', description: 'Create products' },
+      {
+        module: 'products',
+        name: 'products.create',
+        description: 'Create products',
+      },
     ];
     expect(await seeder.run(list)).toEqual({
       added: ['products.create'],
@@ -117,11 +121,24 @@ describe('Roles and permissions (e2e)', () => {
     const { body } = await admin.as
       .get('/api/v1/roles/permissions')
       .expect(200);
-    expect(body.data).toContainEqual({
-      id: expect.any(Number),
-      name: 'users.read',
-      description: 'New: users.read',
-    });
+    const groups = body.data as { module: string; permissions: object[] }[];
+    expect(groups.map(({ module }) => module)).toEqual([
+      'users',
+      'roles',
+      'products',
+    ]);
+    expect(groups[0].permissions).toEqual([
+      {
+        id: expect.any(Number),
+        name: 'users.read',
+        description: 'New: users.read',
+      },
+      {
+        id: expect.any(Number),
+        name: 'users.delete',
+        description: 'New: users.delete',
+      },
+    ]);
 
     expect(await seeder.run(list)).toMatchObject({ added: [], removed: [] });
   });

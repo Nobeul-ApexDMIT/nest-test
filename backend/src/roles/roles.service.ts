@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { coversRole, hasPermission, type RoleHolder } from './permissions.js';
+import { groupByModule, type PermissionGroup } from './permission-response.js';
 import type { Permission } from './permission.entity.js';
 import { toRoleResponse, type RoleResponse } from './role-response.js';
 import type { Role } from './role.entity.js';
@@ -19,8 +20,8 @@ export class RolesService {
     return (await this.rolesRepository.findAll()).map(toRoleResponse);
   }
 
-  listPermissions(): Promise<Permission[]> {
-    return this.rolesRepository.findPermissions();
+  async listPermissions(): Promise<PermissionGroup[]> {
+    return groupByModule(await this.rolesRepository.findPermissions());
   }
 
   async findOne(id: number): Promise<RoleResponse> {
