@@ -11,6 +11,7 @@ import {
   HttpStatus,
   Post,
 } from '@nestjs/common';
+import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
 import { toUserResponse, type UserResponse } from '../users/user-response.js';
 import type { User } from '../users/user.entity.js';
 import { loginSchema, type Login } from './auth.schemas.js';
@@ -21,6 +22,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @StrictThrottle()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(

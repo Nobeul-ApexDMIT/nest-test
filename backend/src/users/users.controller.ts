@@ -11,6 +11,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
 import type { UserPage, UserResponse } from './user-response.js';
 import {
   createUserSchema,
@@ -29,6 +30,7 @@ export class UsersController {
 
   // Sign-up: the caller has no token yet.
   @Public()
+  @StrictThrottle()
   @Post()
   create(
     @Body({ schema: createUserSchema }) body: CreateUser,
