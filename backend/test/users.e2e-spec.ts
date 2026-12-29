@@ -32,10 +32,12 @@ describe('Users (e2e)', () => {
   });
 
   it('creates, reads, updates and deletes a user', async () => {
-    const { body: created } = await api()
+    const { body: createdBody } = await api()
       .post('/users')
       .send({ ...jane, email: ' Jane@Example.com ' })
       .expect(201);
+    expect(createdBody.statusCode).toBe(201);
+    const created = createdBody.data;
     expect(created).toEqual({
       id: expect.any(Number),
       name: jane.name,
@@ -45,15 +47,18 @@ describe('Users (e2e)', () => {
     });
 
     const url = `/users/${created.id}`;
-    await api().get(url).expect(200, created);
+    await api().get(url).expect(200, { statusCode: 200, data: created });
 
     const { body: updated } = await api()
       .patch(url)
       .send({ name: 'Jane Smith' })
       .expect(200);
-    expect(updated).toMatchObject({ name: 'Jane Smith', email: jane.email });
+    expect(updated.data).toMatchObject({
+      name: 'Jane Smith',
+      email: jane.email,
+    });
 
-    await api().delete(url).expect(204);
+    await api().delete(url).expect(204, '');
     await api().get(url).expect(404);
     await api().patch(url).send({ name: 'Ghost' }).expect(404);
     await api().delete(url).expect(404);
@@ -67,12 +72,12 @@ describe('Users (e2e)', () => {
         .expect(201);
     }
     const { body: first } = await api().get('/users?limit=2').expect(200);
-    expect(first.items).toHaveLength(2);
+    expect(first.data.items).toHaveLength(2);
     const { body: last } = await api()
-      .get(`/users?limit=2&cursor=${first.nextCursor}`)
+      .get(`/users?limit=2&cursor=${first.data.nextCursor}`)
       .expect(200);
-    expect(last.items).toHaveLength(1);
-    expect(last.nextCursor).toBeNull();
+    expect(last.data.items).toHaveLength(1);
+    expect(last.data.nextCursor).toBeNull();
   });
 
   it('rejects a duplicate email on create and update', async () => {
@@ -87,7 +92,7 @@ describe('Users (e2e)', () => {
       .send({ ...jane, email: 'other@example.com' })
       .expect(201);
     await api()
-      .patch(`/users/${other.id}`)
+      .patch(`/users/${other.data.id}`)
       .send({ email: jane.email })
       .expect(409);
   });
