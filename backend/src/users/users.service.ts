@@ -97,7 +97,6 @@ export class UsersService {
 
   /** Answers before the picture is ready: avatarStatus says when it is. */
   async setAvatar(id: number, upload: Upload): Promise<UserResponse> {
-    await USER_AVATAR.check(upload.buffer);
     if (!(await this.usersRepository.addAvatar(id, upload))) {
       throw new NotFoundException('User not found');
     }

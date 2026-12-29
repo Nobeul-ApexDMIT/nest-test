@@ -1,7 +1,6 @@
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -21,6 +20,7 @@ import { minutes, Throttle } from '@nestjs/throttler';
 import { idParamSchema } from '../common/id.schema.js';
 import { MAX_AVATAR_BYTES } from '../files/avatar-image.js';
 import type { Upload } from '../files/files.repository.js';
+import { PictureFilePipe } from '../files/picture-file.pipe.js';
 import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
 import { RequirePermission } from '../roles/require-permission.decorator.js';
 import { assignRoleSchema, type AssignRole } from '../roles/roles.schemas.js';
@@ -79,7 +79,8 @@ export class UsersController {
   }
 
   /**
-   * Your own profile picture: a multipart form with the image in "file".
+   * Your own profile picture: a multipart form with the image in "file",
+   * of a type in ALLOWED_PICTURES (so no GIF) and at most 5 MB.
    * Answers 202 right away; a background job resizes and stores it.
    */
   @Can.Anyone()
@@ -94,10 +95,8 @@ export class UsersController {
   )
   setAvatar(
     @CurrentUser('id') id: number,
-    @UploadedFile() file?: Upload,
+    @UploadedFile(PictureFilePipe) file: Upload,
   ): Promise<UserResponse> {
-    if (!file)
-      throw new BadRequestException('Send a picture in the field "file"');
     return this.usersService.setAvatar(id, file);
   }
 

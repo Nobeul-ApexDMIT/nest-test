@@ -32,6 +32,8 @@ There is no endpoint for changing a password, resetting it, refreshing a token o
 - Each resource has one mapper (`toUserResponse`, `toRoleResponse`) that names every public field. Use `UsersService.toResponse()` for users, since it also adds the picture. Never return an entity.
 - A user has `avatarUrl`, the picture to show now, and `avatarStatus`, the state of the latest upload: `processing`, `ready`, `failed`, or null without one. After an upload the old picture stays in `avatarUrl` until the new one is ready, so a client polls `GET /auth/me` until the status is no longer `processing`.
 
+- Uploaded files are validated on the route by a pipe. `PictureFilePipe` requires a JPEG, PNG, WebP, AVIF or TIFF, judged by content and not by name. GIF, SVG and HEIC are a 400.
+
 ## What happens to a request
 
 1. Files under `/uploads` are served first, without any guard (local storage only).

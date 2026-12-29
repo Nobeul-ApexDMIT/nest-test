@@ -47,8 +47,8 @@ Every uploaded file is a row in `files` (`src/files/`), whatever it belongs to. 
 
 To give another entity files:
 
-1. Add a `FileRule` to `src/files/file-rules.ts`: owner type, purpose, whether a new file replaces the old one (`single`), a quick check, and how to prepare it.
-2. In the entity's repository, lock its row and call `files.add(manager, RULE, id, upload)` in the same transaction, then `files.startJobs()`. `UsersRepository.addAvatar()` is the example.
+1. Add a `FileRule` to `src/files/file-rules.ts`: owner type, purpose, whether a new file replaces the old one (`single`), and how to prepare it.
+2. In the entity's repository, lock its row and call `files.add(manager, RULE, id, upload)` in the same transaction, then `files.startJobs()`. `UsersRepository.addAvatar()` is the example. Validate the file on the route, as `@UploadedFile(PictureFilePipe)` does.
 3. Call `files.removeAll()` in the transaction that deletes the entity. The database can't do it: a polymorphic link has no foreign key.
 4. Read them with `files.findFor(RULE, ids)`, one query for a whole list.
 

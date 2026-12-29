@@ -1,4 +1,4 @@
-import { assertPicture, toAvatarImage } from './avatar-image.js';
+import { toAvatarImage } from './avatar-image.js';
 
 /** One kind of file an entity can have. */
 export interface FileRule {
@@ -10,8 +10,6 @@ export interface FileRule {
   /** Of the stored file, which prepare() makes. */
   extension: string;
   mimeType: string;
-  /** During the request, so keep it quick. Throws a 400. */
-  check(upload: Buffer): Promise<void>;
   /** In the background. Null when the file turns out to be unusable. */
   prepare(upload: Buffer): Promise<Buffer | null>;
 }
@@ -22,7 +20,6 @@ export const USER_AVATAR: FileRule = {
   single: true,
   extension: 'webp',
   mimeType: 'image/webp',
-  check: assertPicture,
   prepare: toAvatarImage,
 };
 
