@@ -12,7 +12,7 @@ describe('Rate limiting (e2e)', () => {
 
   const signUp = async (email: string) => {
     const { body } = await api()
-      .post('/api/users')
+      .post('/api/v1/users')
       .send({ name: 'Jane Doe', email, password })
       .expect(201);
     const { accessToken } = await app
@@ -32,7 +32,7 @@ describe('Rate limiting (e2e)', () => {
   it('blocks the sixth login attempt in a minute', async () => {
     const login = () =>
       api()
-        .post('/api/auth/login')
+        .post('/api/v1/auth/login')
         .send({ email: 'jane@example.com', password });
     for (let i = 0; i < 5; i++) await login().expect(401);
 
@@ -42,14 +42,14 @@ describe('Rate limiting (e2e)', () => {
 
   it('blocks the sixth sign-up in a minute', async () => {
     for (let i = 0; i < 5; i++) await signUp(`user${i}@example.com`);
-    await api().post('/api/users').send({}).expect(429);
+    await api().post('/api/v1/users').send({}).expect(429);
   });
 
   it('counts signed-in users separately, even from one address', async () => {
     const jane = await signUp('jane@example.com');
     const john = await signUp('john@example.com');
     const me = (token: string) =>
-      api().get('/api/auth/me').set('Authorization', token);
+      api().get('/api/v1/auth/me').set('Authorization', token);
 
     for (let i = 0; i < 100; i++) await me(jane).expect(200);
     await me(jane).expect(429);

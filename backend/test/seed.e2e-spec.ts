@@ -25,7 +25,7 @@ describe('Seeders (e2e)', () => {
     expect(await seeder.run()).toBe(0);
 
     await request(app.getHttpServer())
-      .post('/api/auth/login')
+      .post('/api/v1/auth/login')
       .send({ email: 'jane.doe@example.com', password: SEED_PASSWORD })
       .expect(200);
   });
