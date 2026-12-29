@@ -1,6 +1,7 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import sharp from 'sharp';
 import { RolesRepository } from '../roles/roles.repository.js';
 import { FileStorage } from '../storage/file-storage.js';
 import { UsersRepository } from './users.repository.js';
@@ -24,7 +25,9 @@ describe('UsersService', () => {
     findById: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
+    swapAvatar: vi.fn(),
   };
+  const storage = { put: vi.fn(), url: vi.fn(), deleteQuietly: vi.fn() };
   const hasher = new PasswordHasher({ logN: 10 });
   let service: UsersService;
 
@@ -35,7 +38,7 @@ describe('UsersService', () => {
         UsersService,
         { provide: UsersRepository, useValue: repository },
         { provide: RolesRepository, useValue: {} },
-        { provide: FileStorage, useValue: {} },
+        { provide: FileStorage, useValue: storage },
         { provide: PasswordHasher, useValue: hasher },
       ],
     }).compile();
@@ -87,5 +90,25 @@ describe('UsersService', () => {
       NotFoundException,
     );
     await expect(service.remove(row(1), 1)).rejects.toThrow(NotFoundException);
+  });
+
+  it('deletes a new picture only when it was not saved on the user', async () => {
+    const upload = await sharp({
+      create: { width: 9, height: 9, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer();
+
+    repository.swapAvatar.mockRejectedValueOnce(new Error('database down'));
+    await expect(service.setAvatar(1, upload)).rejects.toThrow('database down');
+    expect(storage.deleteQuietly).toHaveBeenCalledExactlyOnceWith(
+      storage.put.mock.calls[0][0],
+    );
+
+    storage.deleteQuietly.mockClear();
+    repository.swapAvatar.mockResolvedValueOnce({ previousKey: 'old.webp' });
+    repository.findById.mockRejectedValueOnce(new Error('database down'));
+    await expect(service.setAvatar(1, upload)).rejects.toThrow('database down');
+    expect(storage.deleteQuietly).toHaveBeenCalledExactlyOnceWith('old.webp');
   });
 });

@@ -85,12 +85,7 @@ export class UsersService {
     // A new name each time, so browsers never show a cached old picture.
     const key = `avatars/${randomUUID()}.webp`;
     await this.storage.put(key, image);
-    try {
-      return await this.replaceAvatar(id, key);
-    } catch (error) {
-      await this.storage.deleteQuietly(key);
-      throw error;
-    }
+    return this.replaceAvatar(id, key);
   }
 
   removeAvatar(id: number): Promise<UserResponse> {
@@ -101,7 +96,13 @@ export class UsersService {
     id: number,
     key: string | null,
   ): Promise<UserResponse> {
-    const swapped = await this.usersRepository.swapAvatar(id, key);
+    let swapped: Awaited<ReturnType<UsersRepository['swapAvatar']>> = null;
+    try {
+      swapped = await this.usersRepository.swapAvatar(id, key);
+    } finally {
+      // Not saved on the user, so nothing refers to the new file.
+      if (!swapped && key) await this.storage.deleteQuietly(key);
+    }
     if (!swapped) throw new NotFoundException('User not found');
     if (swapped.previousKey) {
       await this.storage.deleteQuietly(swapped.previousKey);
