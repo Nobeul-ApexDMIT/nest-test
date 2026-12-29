@@ -6,8 +6,6 @@ export const ALLOWED_PICTURES = {
   'image/jpeg': 'JPEG',
   'image/png': 'PNG',
   'image/webp': 'WebP',
-  'image/avif': 'AVIF',
-  'image/tiff': 'TIFF',
 };
 const SIZE = 512;
 // Stops a small file that unpacks into an enormous picture.

@@ -240,14 +240,11 @@ describe('Profile pictures (e2e)', () => {
     expect(await stored()).toHaveLength(2);
   });
 
-  it.each(['jpeg', 'png', 'webp', 'avif', 'tiff'] as const)(
-    'accepts %s',
-    async (format) => {
-      await upload(await picture(format)).expect(202);
-      await jobsDone();
-      expect((await me()).avatarStatus).toBe('ready');
-    },
-  );
+  it.each(['jpeg', 'png', 'webp'] as const)('accepts %s', async (format) => {
+    await upload(await picture(format)).expect(202);
+    await jobsDone();
+    expect((await me()).avatarStatus).toBe('ready');
+  });
 
   it('rejects anything that is not an allowed picture', async () => {
     await upload(Buffer.from('<script>alert(1)</script>')).expect(400);
@@ -255,7 +252,9 @@ describe('Profile pictures (e2e)', () => {
       Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
     ).expect(400);
     const gif = await upload(await picture('gif'), 'me.png').expect(400);
-    expect(gif.body.message).toContain('JPEG, PNG, WebP, AVIF, TIFF');
+    expect(gif.body.message).toContain('types: JPEG, PNG, WebP');
+    await upload(await picture('avif')).expect(400);
+    await upload(await picture('tiff')).expect(400);
     await upload(Buffer.from('%PDF-1.7'), 'me.jpg').expect(400);
     await upload(Buffer.alloc(5 * 1024 * 1024 + 1)).expect(413);
     await as.put(AVATAR).expect(400);
