@@ -1,5 +1,61 @@
 # AGENTS.md
 
+## This project
+
+A NestJS 12 REST API with sign-up, JWT login, roles with permissions kept in the database, and profile pictures. PostgreSQL through TypeORM, Zod for validation.
+
+Read the file for the area you are changing, and update it in the same change:
+
+- [docs/context/api.md](docs/context/api.md): endpoints, response shapes, request order, validation, rate limits
+- [docs/context/access-control.md](docs/context/access-control.md): login, roles, permissions, the permission seeder, escalation rules
+- [docs/context/data-and-storage.md](docs/context/data-and-storage.md): settings, migrations, queries, seeders, file storage
+
+### Commands
+
+| Command                         | Purpose                                                          |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `npm run start:dev`             | Run with reload, on port 3000. Pending migrations run at startup |
+| `npm run build`, `npm run lint` | Type-check and lint                                              |
+| `npm test`                      | Unit tests, `src/**/*.spec.ts`. No database needed               |
+| `npm run test:e2e`              | API tests. **Wipes** the `nestjs_sample_test` database           |
+| `npm run seed:permissions`      | Sync permissions and the admin role. Safe in production          |
+| `npm run seed`                  | The above, plus test users. Not for production                   |
+| `npm run make-admin -- <email>` | Give an existing user the admin role                             |
+
+First run: copy `.env.example` to `.env`, set `JWT_SECRET`, create the `nestjs_sample` and `nestjs_sample_test` databases, then run `npm run seed`.
+
+### Layout
+
+```
+src/
+  app.module.ts    imports every module; the order matters for guards
+  app.setup.ts     prefix, versioning, validation, response wrapper
+  auth/            login, /auth/me, the JWT provider
+  users/           accounts, profile pictures, make-admin
+  roles/           roles, permission checks, @RequirePermission()
+  database/        connection, migrations/, seeds/
+  storage/         FileStorage with local and S3 drivers
+  rate-limit/      per-user limits, @StrictThrottle()
+  config/          .env schema
+  common/          response wrapper, id schemas
+test/              e2e tests; start the app with createTestApp()
+```
+
+A feature is one folder: controller (HTTP only), service (rules), repository (queries), `*.schemas.ts` (input), `*-response.ts` (output). `src/roles/` is the example to copy.
+
+### Easy to get wrong
+
+- A route without `@Public()`, `@Can.Anyone()` or `@RequirePermission()` answers 403 to everyone.
+- After changing `PERMISSION_MODULES`, run `npm run seed:permissions`.
+- A new migration must also be listed in `src/database/database.module.ts`.
+- Return plain data: the response wrapper adds `{ statusCode, data }`.
+- Put app-wide HTTP setup in `app.setup.ts`, not `main.ts`, or the tests won't have it.
+- Services are shared by all requests: never keep request data on `this`.
+
+### Known gaps
+
+No password change or reset, email verification, refresh tokens or logout. Rate limits are per process, and `trust proxy` is not set.
+
 ## NestJS
 
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.
@@ -26,8 +82,6 @@ Validation works with Zod, Valibot, ArkType or any other Standard Schema library
 A route handler can return a web `Response`, a `ReadableStream` or an async generator, and Nest streams it as it's produced (https://docs.nestjs.com/http/streaming-responses.md).
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
-
-In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), `src/app.module.ts` is the root module that imports the others, and `AppController` and `AppService` are samples. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
