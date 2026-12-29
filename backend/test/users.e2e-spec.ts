@@ -3,6 +3,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
+import { RolesRepository } from './../src/roles/roles.repository.js';
+import { UsersRepository } from './../src/users/users.repository.js';
 import { createTestApp } from './create-test-app.js';
 
 const jane = {
@@ -32,6 +34,11 @@ describe('Users (e2e)', () => {
     };
   };
 
+  const makeAdmin = async (id: number) => {
+    const role = await app.get(RolesRepository).findByName('admin');
+    await app.get(UsersRepository).update(id, { roleId: role!.id });
+  };
+
   beforeEach(async () => {
     app = await createTestApp();
   });
@@ -51,6 +58,7 @@ describe('Users (e2e)', () => {
       id: expect.any(Number),
       name: jane.name,
       email: jane.email,
+      role: null,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });
@@ -78,12 +86,14 @@ describe('Users (e2e)', () => {
     // The account is gone, so its token no longer works.
     await as.get(url).expect(401);
 
-    const { as: other } = await signUp('other@example.com');
-    await other.get(url).expect(404);
+    const { id, as: admin } = await signUp('other@example.com');
+    await makeAdmin(id);
+    await admin.get(url).expect(404);
   });
 
   it('pages through users', async () => {
-    const { as } = await signUp('jane1@example.com');
+    const { id, as } = await signUp('jane1@example.com');
+    await makeAdmin(id);
     await signUp('jane2@example.com');
     await signUp('jane3@example.com');
     const { body: first } = await as.get('/api/v1/users?limit=2').expect(200);
@@ -130,7 +140,8 @@ describe('Users (e2e)', () => {
   );
 
   it('rejects invalid ids and paging values', async () => {
-    const { as } = await signUp();
+    const { id, as } = await signUp();
+    await makeAdmin(id);
     await as.get('/api/v1/users/abc').expect(400);
     await as.get('/api/v1/users/0').expect(400);
     await as.get('/api/v1/users/2147483648').expect(400);

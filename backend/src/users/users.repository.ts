@@ -1,10 +1,18 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
+import {
+  FOREIGN_KEY_VIOLATION,
+  onViolation,
+  UNIQUE_VIOLATION,
+} from '../database/constraint-errors.js';
 import { User } from './user.entity.js';
 
-/** PostgreSQL's error code for breaking a unique constraint. */
-const UNIQUE_VIOLATION = '23505';
+const emailTaken = () => new ConflictException('Email already registered');
 
 @Injectable()
 export class UsersRepository {
@@ -13,19 +21,22 @@ export class UsersRepository {
   ) {}
 
   create(values: Pick<User, 'name' | 'email' | 'passwordHash'>): Promise<User> {
-    return rejectDuplicateEmail(this.userOrm.save(this.userOrm.create(values)));
+    return onViolation(UNIQUE_VIOLATION, emailTaken, () =>
+      this.userOrm.save(this.userOrm.create(values)),
+    );
   }
 
   findAfter(cursor: number, take: number): Promise<User[]> {
     return this.userOrm.find({
       where: { id: MoreThan(cursor) },
+      relations: { role: true },
       order: { id: 'ASC' },
       take,
     });
   }
 
   findById(id: number): Promise<User | null> {
-    return this.userOrm.findOneBy({ id });
+    return this.userOrm.findOne({ where: { id }, relations: { role: true } });
   }
 
   /** Only for checking a password: the one query that reads the hash. */
@@ -41,10 +52,16 @@ export class UsersRepository {
   /** Returns false when there is no such user. */
   async update(
     id: number,
-    changes: Partial<Pick<User, 'name' | 'email'>>,
+    changes: Partial<Pick<User, 'name' | 'email' | 'roleId'>>,
   ): Promise<boolean> {
     // A single UPDATE: save() would re-insert a user deleted in the meantime.
-    const result = await rejectDuplicateEmail(this.userOrm.update(id, changes));
+    const result = await onViolation(UNIQUE_VIOLATION, emailTaken, () =>
+      onViolation(
+        FOREIGN_KEY_VIOLATION,
+        () => new NotFoundException('Role not found'),
+        () => this.userOrm.update(id, changes),
+      ),
+    );
     return Boolean(result.affected);
   }
 
@@ -52,20 +69,5 @@ export class UsersRepository {
   async delete(id: number): Promise<boolean> {
     const result = await this.userOrm.delete(id);
     return Boolean(result.affected);
-  }
-}
-
-/** The unique index decides, so two simultaneous requests can't both succeed. */
-async function rejectDuplicateEmail<T>(write: Promise<T>): Promise<T> {
-  try {
-    return await write;
-  } catch (error) {
-    if (
-      error instanceof QueryFailedError &&
-      (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
-    ) {
-      throw new ConflictException('Email already registered');
-    }
-    throw error;
   }
 }

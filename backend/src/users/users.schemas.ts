@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idParamSchema } from '../common/id.schema.js';
 
 const name = z
   .string()
@@ -20,9 +21,6 @@ const password = z
   .regex(/\p{L}/u, 'Must contain at least one letter')
   .regex(/\d/, 'Must contain at least one number');
 
-// The column is a 32-bit integer: PostgreSQL fails on anything larger.
-export const userIdSchema = z.coerce.number().int().positive().max(2147483647);
-
 // strictObject: unknown fields are a 400 rather than silently dropped.
 export const createUserSchema = z.strictObject({
   name,
@@ -39,6 +37,6 @@ export type UpdateUser = z.infer<typeof updateUserSchema>;
 
 export const listUsersSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  cursor: userIdSchema.optional(),
+  cursor: idParamSchema.optional(),
 });
 export type ListUsers = z.infer<typeof listUsersSchema>;

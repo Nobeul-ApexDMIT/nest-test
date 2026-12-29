@@ -5,10 +5,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  coversRole,
+  hasPermission,
+  type Permission,
+} from '../roles/permissions.js';
+import { RolesRepository } from '../roles/roles.repository.js';
+import {
   toUserResponse,
   type UserPage,
   type UserResponse,
 } from './user-response.js';
+import type { User } from './user.entity.js';
 import { UsersRepository } from './users.repository.js';
 import {
   type CreateUser,
@@ -20,6 +27,7 @@ import {
 export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
+    private readonly rolesRepository: RolesRepository,
     private readonly passwordHasher: PasswordHasher,
   ) {}
 
@@ -40,34 +48,84 @@ export class UsersService {
     };
   }
 
-  async findOne(id: number): Promise<UserResponse> {
-    const user = await this.usersRepository.findById(id);
-    if (!user) throw new NotFoundException('User not found');
-    return toUserResponse(user);
+  async findOne(actor: User, id: number): Promise<UserResponse> {
+    if (actor.id !== id) assertPermission(actor, 'users.read');
+    return toUserResponse(await this.getUser(id));
   }
 
   async update(
-    currentUserId: number,
+    actor: User,
     id: number,
     changes: UpdateUser,
   ): Promise<UserResponse> {
-    assertOwnAccount(currentUserId, id);
-    if (!(await this.usersRepository.update(id, changes))) {
-      throw new NotFoundException('User not found');
-    }
-    return this.findOne(id);
+    await this.assertCanChange(actor, id, 'users.update');
+    return this.save(id, changes);
   }
 
-  async remove(currentUserId: number, id: number): Promise<void> {
-    assertOwnAccount(currentUserId, id);
+  async remove(actor: User, id: number): Promise<void> {
+    await this.assertCanChange(actor, id, 'users.delete');
     if (!(await this.usersRepository.delete(id))) {
       throw new NotFoundException('User not found');
     }
   }
+
+  async assignRole(
+    actor: User,
+    id: number,
+    roleId: number | null,
+  ): Promise<UserResponse> {
+    // Also keeps the last admin from locking everyone out by accident.
+    if (actor.id === id) {
+      throw new ForbiddenException('You cannot change your own role');
+    }
+    await this.assertCanChange(actor, id, 'roles.assign');
+    if (roleId !== null) {
+      const role = await this.rolesRepository.findById(roleId);
+      if (!role) throw new NotFoundException('Role not found');
+      if (!coversRole(actor, role)) {
+        throw new ForbiddenException(
+          'This role has permissions you do not have yourself',
+        );
+      }
+    }
+    return this.save(id, { roleId });
+  }
+
+  private async getUser(id: number): Promise<User> {
+    const user = await this.usersRepository.findById(id);
+    if (!user) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  private async save(
+    id: number,
+    changes: Partial<Pick<User, 'name' | 'email' | 'roleId'>>,
+  ): Promise<UserResponse> {
+    if (!(await this.usersRepository.update(id, changes))) {
+      throw new NotFoundException('User not found');
+    }
+    return toUserResponse(await this.getUser(id));
+  }
+
+  /** Your own account, or with the permission, anyone's who has no more access than you. */
+  private async assertCanChange(
+    actor: User,
+    id: number,
+    permission: Permission,
+  ): Promise<void> {
+    if (actor.id === id) return;
+    assertPermission(actor, permission);
+    const user = await this.getUser(id);
+    if (!coversRole(actor, user.role)) {
+      throw new ForbiddenException(
+        'This user has permissions you do not have yourself',
+      );
+    }
+  }
 }
 
-function assertOwnAccount(currentUserId: number, id: number): void {
-  if (currentUserId !== id) {
-    throw new ForbiddenException('You can only change your own account');
+function assertPermission(actor: User, permission: Permission): void {
+  if (!hasPermission(actor, permission)) {
+    throw new ForbiddenException('You can only access your own account');
   }
 }

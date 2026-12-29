@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Env } from '../config/env.schema.js';
+import { AddRoles1798333200000 } from './migrations/1798333200000-add-roles.js';
 import { CreateUsers1798329600000 } from './migrations/1798329600000-create-users.js';
 
 @Module({
@@ -17,7 +18,7 @@ import { CreateUsers1798329600000 } from './migrations/1798329600000-create-user
         database: config.get('DB_DATABASE', { infer: true }),
         autoLoadEntities: true,
         synchronize: false,
-        migrations: [CreateUsers1798329600000],
+        migrations: [CreateUsers1798329600000, AddRoles1798333200000],
         migrationsRun: true,
       }),
     }),

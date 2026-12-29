@@ -3,7 +3,7 @@ import type { User } from './user.entity.js';
 export type UserResponse = Pick<
   User,
   'id' | 'name' | 'email' | 'createdAt' | 'updatedAt'
->;
+> & { role: { id: number; name: string } | null };
 
 export interface UserPage {
   items: UserResponse[];
@@ -16,6 +16,7 @@ export function toUserResponse(user: User): UserResponse {
     id: user.id,
     name: user.name,
     email: user.email,
+    role: user.role ? { id: user.role.id, name: user.role.name } : null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

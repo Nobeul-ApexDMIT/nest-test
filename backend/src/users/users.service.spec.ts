@@ -1,6 +1,7 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { RolesRepository } from '../roles/roles.repository.js';
 import { UsersRepository } from './users.repository.js';
 import { UsersService } from './users.service.js';
 
@@ -9,6 +10,7 @@ const row = (id: number) => ({
   name: 'Jane Doe',
   email: `jane${id}@example.com`,
   passwordHash: 'secret-hash',
+  roleId: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 });
@@ -30,6 +32,7 @@ describe('UsersService', () => {
       providers: [
         UsersService,
         { provide: UsersRepository, useValue: repository },
+        { provide: RolesRepository, useValue: {} },
         { provide: PasswordHasher, useValue: hasher },
       ],
     }).compile();
@@ -63,10 +66,10 @@ describe('UsersService', () => {
   });
 
   it("refuses to change someone else's account", async () => {
-    await expect(service.update(1, 2, { name: 'New' })).rejects.toThrow(
+    await expect(service.update(row(1), 2, { name: 'New' })).rejects.toThrow(
       ForbiddenException,
     );
-    await expect(service.remove(1, 2)).rejects.toThrow(ForbiddenException);
+    await expect(service.remove(row(1), 2)).rejects.toThrow(ForbiddenException);
     expect(repository.update).not.toHaveBeenCalled();
     expect(repository.delete).not.toHaveBeenCalled();
   });
@@ -76,10 +79,10 @@ describe('UsersService', () => {
     repository.update.mockResolvedValue(false);
     repository.delete.mockResolvedValue(false);
 
-    await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
-    await expect(service.update(1, 1, { name: 'New' })).rejects.toThrow(
+    await expect(service.findOne(row(1), 1)).rejects.toThrow(NotFoundException);
+    await expect(service.update(row(1), 1, { name: 'New' })).rejects.toThrow(
       NotFoundException,
     );
-    await expect(service.remove(1, 1)).rejects.toThrow(NotFoundException);
+    await expect(service.remove(row(1), 1)).rejects.toThrow(NotFoundException);
   });
 });
