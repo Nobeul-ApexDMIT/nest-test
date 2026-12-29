@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import {
   ForbiddenException,
@@ -10,6 +11,8 @@ import {
   type PermissionName,
 } from '../roles/permissions.js';
 import { RolesRepository } from '../roles/roles.repository.js';
+import { FileStorage } from '../storage/file-storage.js';
+import { toAvatarImage } from './avatar-image.js';
 import {
   toUserResponse,
   type UserPage,
@@ -29,11 +32,19 @@ export class UsersService {
     private readonly usersRepository: UsersRepository,
     private readonly rolesRepository: RolesRepository,
     private readonly passwordHasher: PasswordHasher,
+    private readonly storage: FileStorage,
   ) {}
+
+  toResponse(user: User): UserResponse {
+    return toUserResponse(
+      user,
+      user.avatarKey ? this.storage.url(user.avatarKey) : null,
+    );
+  }
 
   async create({ name, email, password }: CreateUser): Promise<UserResponse> {
     const passwordHash = await this.passwordHasher.hash(password);
-    return toUserResponse(
+    return this.toResponse(
       await this.usersRepository.create({ name, email, passwordHash }),
     );
   }
@@ -41,7 +52,7 @@ export class UsersService {
   async list({ limit, cursor = 0 }: ListUsers): Promise<UserPage> {
     // One extra row tells whether there is a next page.
     const rows = await this.usersRepository.findAfter(cursor, limit + 1);
-    const items = rows.slice(0, limit).map(toUserResponse);
+    const items = rows.slice(0, limit).map((user) => this.toResponse(user));
     return {
       items,
       nextCursor: rows.length > limit ? items[items.length - 1].id : null,
@@ -50,7 +61,7 @@ export class UsersService {
 
   async findOne(actor: User, id: number): Promise<UserResponse> {
     if (actor.id !== id) assertPermission(actor, 'users.read');
-    return toUserResponse(await this.getUser(id));
+    return this.toResponse(await this.getUser(id));
   }
 
   async update(
@@ -64,9 +75,38 @@ export class UsersService {
 
   async remove(actor: User, id: number): Promise<void> {
     await this.assertCanChange(actor, id, 'users.delete');
-    if (!(await this.usersRepository.delete(id))) {
-      throw new NotFoundException('User not found');
+    const deleted = await this.usersRepository.delete(id);
+    if (!deleted) throw new NotFoundException('User not found');
+    if (deleted.avatarKey) await this.storage.deleteQuietly(deleted.avatarKey);
+  }
+
+  async setAvatar(id: number, upload: Buffer): Promise<UserResponse> {
+    const image = await toAvatarImage(upload);
+    // A new name each time, so browsers never show a cached old picture.
+    const key = `avatars/${randomUUID()}.webp`;
+    await this.storage.put(key, image);
+    try {
+      return await this.replaceAvatar(id, key);
+    } catch (error) {
+      await this.storage.deleteQuietly(key);
+      throw error;
     }
+  }
+
+  removeAvatar(id: number): Promise<UserResponse> {
+    return this.replaceAvatar(id, null);
+  }
+
+  private async replaceAvatar(
+    id: number,
+    key: string | null,
+  ): Promise<UserResponse> {
+    const swapped = await this.usersRepository.swapAvatar(id, key);
+    if (!swapped) throw new NotFoundException('User not found');
+    if (swapped.previousKey) {
+      await this.storage.deleteQuietly(swapped.previousKey);
+    }
+    return this.toResponse(await this.getUser(id));
   }
 
   async assignRole(
@@ -104,7 +144,7 @@ export class UsersService {
     if (!(await this.usersRepository.update(id, changes))) {
       throw new NotFoundException('User not found');
     }
-    return toUserResponse(await this.getUser(id));
+    return this.toResponse(await this.getUser(id));
   }
 
   /** Your own account, or with the permission, anyone's who has no more access than you. */

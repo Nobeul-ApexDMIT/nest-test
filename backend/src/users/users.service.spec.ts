@@ -2,6 +2,7 @@ import { PasswordHasher } from '@nestjs/authentication';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { RolesRepository } from '../roles/roles.repository.js';
+import { FileStorage } from '../storage/file-storage.js';
 import { UsersRepository } from './users.repository.js';
 import { UsersService } from './users.service.js';
 
@@ -11,6 +12,7 @@ const row = (id: number) => ({
   email: `jane${id}@example.com`,
   passwordHash: 'secret-hash',
   roleId: null,
+  avatarKey: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 });
@@ -33,6 +35,7 @@ describe('UsersService', () => {
         UsersService,
         { provide: UsersRepository, useValue: repository },
         { provide: RolesRepository, useValue: {} },
+        { provide: FileStorage, useValue: {} },
         { provide: PasswordHasher, useValue: hasher },
       ],
     }).compile();
@@ -77,7 +80,7 @@ describe('UsersService', () => {
   it('answers not found for a missing user', async () => {
     repository.findById.mockResolvedValue(null);
     repository.update.mockResolvedValue(false);
-    repository.delete.mockResolvedValue(false);
+    repository.delete.mockResolvedValue(null);
 
     await expect(service.findOne(row(1), 1)).rejects.toThrow(NotFoundException);
     await expect(service.update(row(1), 1, { name: 'New' })).rejects.toThrow(

@@ -14,14 +14,18 @@ import {
 } from '@nestjs/common';
 import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
 import { rolePermissions } from '../roles/permissions.js';
-import { toUserResponse, type UserResponse } from '../users/user-response.js';
+import type { UserResponse } from '../users/user-response.js';
 import type { User } from '../users/user.entity.js';
+import { UsersService } from '../users/users.service.js';
 import { loginSchema, type Login } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly usersService: UsersService,
+  ) {}
 
   @Public()
   @StrictThrottle()
@@ -38,7 +42,7 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: User): UserResponse & { permissions: string[] } {
     return {
-      ...toUserResponse(user),
+      ...this.usersService.toResponse(user),
       permissions: rolePermissions(user.role),
     };
   }

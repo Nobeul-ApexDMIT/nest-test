@@ -1,19 +1,18 @@
 import { PasswordHasher } from '@nestjs/authentication';
-import { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { PermissionsSeeder } from './../src/database/seeds/permissions.seeder.js';
 
 /** The real app on an empty, freshly migrated test database. */
-export async function createTestApp(): Promise<INestApplication<App>> {
+export async function createTestApp(): Promise<NestExpressApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PasswordHasher)
     .useValue(new PasswordHasher({ logN: 10 })) // cheap hashes keep tests fast
     .compile();
-  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
 

@@ -68,9 +68,33 @@ export class UsersRepository {
     return Boolean(result.affected);
   }
 
-  /** Returns false when there is no such user. */
-  async delete(id: number): Promise<boolean> {
-    const result = await this.userOrm.delete(id);
-    return Boolean(result.affected);
+  /** Returns the picture they had, or null when there is no such user. */
+  swapAvatar(
+    id: number,
+    avatarKey: string | null,
+  ): Promise<{ previousKey: string | null } | null> {
+    return this.userOrm.manager.transaction(async (manager) => {
+      // Locked, so two uploads at once can't both miss a file to clean up.
+      const user = await manager.findOne(User, {
+        where: { id },
+        select: { id: true, avatarKey: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) return null;
+      await manager.update(User, id, { avatarKey });
+      return { previousKey: user.avatarKey };
+    });
+  }
+
+  /** Returns the picture they had, or null when there is no such user. */
+  async delete(id: number): Promise<{ avatarKey: string | null } | null> {
+    const result = await this.userOrm
+      .createQueryBuilder()
+      .delete()
+      .where({ id })
+      .returning('avatar_key')
+      .execute();
+    const [row] = result.raw as { avatar_key: string | null }[];
+    return row ? { avatarKey: row.avatar_key } : null;
   }
 }

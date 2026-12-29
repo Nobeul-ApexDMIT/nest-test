@@ -1,6 +1,7 @@
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -12,11 +13,16 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { minutes, Throttle } from '@nestjs/throttler';
 import { idParamSchema } from '../common/id.schema.js';
 import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
 import { RequirePermission } from '../roles/require-permission.decorator.js';
 import { assignRoleSchema, type AssignRole } from '../roles/roles.schemas.js';
+import { MAX_AVATAR_BYTES } from './avatar-image.js';
 import type { UserPage, UserResponse } from './user-response.js';
 import type { User } from './user.entity.js';
 import {
@@ -69,6 +75,30 @@ export class UsersController {
     @Body({ schema: updateUserSchema }) body: UpdateUser,
   ): Promise<UserResponse> {
     return this.usersService.update(actor, id, body);
+  }
+
+  /** Your own profile picture: a multipart form with the image in "file". */
+  @Can.Anyone()
+  @Throttle({ default: { ttl: minutes(1), limit: 10 } })
+  @Put('me/avatar')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_AVATAR_BYTES, files: 1 },
+    }),
+  )
+  setAvatar(
+    @CurrentUser('id') id: number,
+    @UploadedFile() file?: { buffer: Buffer },
+  ): Promise<UserResponse> {
+    if (!file)
+      throw new BadRequestException('Send a picture in the field "file"');
+    return this.usersService.setAvatar(id, file.buffer);
+  }
+
+  @Can.Anyone()
+  @Delete('me/avatar')
+  removeAvatar(@CurrentUser('id') id: number): Promise<UserResponse> {
+    return this.usersService.removeAvatar(id);
   }
 
   @RequirePermission('roles.assign')
