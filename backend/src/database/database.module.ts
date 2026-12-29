@@ -10,7 +10,11 @@ import { CreateUsers1798329600000 } from './migrations/1798329600000-create-user
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
         type: 'postgres',
-        url: config.get('DATABASE_URL', { infer: true }),
+        host: config.get('DB_HOST', { infer: true }),
+        port: config.get('DB_PORT', { infer: true }),
+        username: config.get('DB_USERNAME', { infer: true }),
+        password: config.get('DB_PASSWORD', { infer: true }),
+        database: config.get('DB_DATABASE', { infer: true }),
         autoLoadEntities: true,
         synchronize: false,
         migrations: [CreateUsers1798329600000],

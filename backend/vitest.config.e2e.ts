@@ -8,9 +8,8 @@ export default defineConfig({
     // The test files share one database, which createTestApp() wipes.
     fileParallelism: false,
     env: {
-      DATABASE_URL:
-        process.env.TEST_DATABASE_URL ??
-        'postgres://postgres@localhost:5432/nestjs_sample_test',
+      // Host, user and password come from .env, as for the app.
+      DB_DATABASE: 'nestjs_sample_test',
       JWT_SECRET: 'e2e-only-secret-that-is-long-enough',
     },
     include: ['**/*.e2e-spec.ts'],

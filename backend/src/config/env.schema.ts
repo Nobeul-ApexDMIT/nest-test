@@ -2,10 +2,12 @@ import { z } from 'zod';
 
 /** Checked at startup: the app refuses to start with a missing or bad value. */
 export const envSchema = z.object({
-  DATABASE_URL: z.url({
-    protocol: /^postgres(ql)?$/,
-    error: 'DATABASE_URL must be a postgres:// URL: see .env.example',
-  }),
+  DB_HOST: z.string().min(1).default('localhost'),
+  DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
+  DB_USERNAME: z.string().min(1),
+  // Empty is allowed: Laragon's postgres user has no password.
+  DB_PASSWORD: z.string().default(''),
+  DB_DATABASE: z.string().min(1),
   JWT_SECRET: z
     .string({ error: 'JWT_SECRET is required: see .env.example' })
     .min(32),
