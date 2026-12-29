@@ -5,9 +5,12 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
-    // A fresh in-memory database for every app a test creates.
+    // The test files share one database, which createTestApp() wipes.
+    fileParallelism: false,
     env: {
-      DATABASE_FILE: ':memory:',
+      DATABASE_URL:
+        process.env.TEST_DATABASE_URL ??
+        'postgres://postgres@localhost:5432/nestjs_sample_test',
       JWT_SECRET: 'e2e-only-secret-that-is-long-enough',
     },
     include: ['**/*.e2e-spec.ts'],

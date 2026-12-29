@@ -1,11 +1,9 @@
-import { PasswordHasher, TokenService } from '@nestjs/authentication';
+import { TokenService } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
+import { createTestApp } from './create-test-app.js';
 
 const jane = {
   name: 'Jane Doe',
@@ -35,13 +33,7 @@ describe('Users (e2e)', () => {
   };
 
   beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(PasswordHasher)
-      .useValue(new PasswordHasher({ logN: 10 }))
-      .compile();
-    app = moduleRef.createNestApplication();
-    configureApp(app);
-    await app.init();
+    app = await createTestApp();
   });
 
   afterEach(async () => {
@@ -117,6 +109,7 @@ describe('Users (e2e)', () => {
   it.each([
     ['a missing body', undefined],
     ['a short name', { ...jane, name: ' J ' }],
+    ['a null character', { ...jane, name: 'Jane\u0000Doe' }],
     ['an invalid email', { ...jane, email: 'nope' }],
     ['a short password', { ...jane, password: 'abc123' }],
     ['a password without a number', { ...jane, password: 'password' }],
@@ -137,6 +130,8 @@ describe('Users (e2e)', () => {
     const { as } = await signUp();
     await as.get('/users/abc').expect(400);
     await as.get('/users/0').expect(400);
+    await as.get('/users/2147483648').expect(400);
+    await as.get('/users?cursor=2147483648').expect(400);
     await as.get('/users?limit=101').expect(400);
   });
 

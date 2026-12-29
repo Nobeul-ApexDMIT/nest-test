@@ -6,13 +6,14 @@ export class CreateUsers1798329600000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       CREATE TABLE "users" (
-        "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-        "name" varchar(100) NOT NULL,
-        "email" varchar(254) NOT NULL,
-        "password_hash" varchar NOT NULL,
-        "created_at" datetime NOT NULL DEFAULT (datetime('now')),
-        "updated_at" datetime NOT NULL DEFAULT (datetime('now')),
-        CONSTRAINT "UQ_97672ac88f789774dd47f7c8be3" UNIQUE ("email")
+        "id" SERIAL NOT NULL,
+        "name" character varying(100) NOT NULL,
+        "email" character varying(254) NOT NULL,
+        "password_hash" character varying NOT NULL,
+        "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+        "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+        CONSTRAINT "UQ_97672ac88f789774dd47f7c8be3" UNIQUE ("email"),
+        CONSTRAINT "PK_a3ffb1c0c8416b9fc6f907b7433" PRIMARY KEY ("id")
       )
     `);
   }

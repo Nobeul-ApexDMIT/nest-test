@@ -1,10 +1,7 @@
-import { PasswordHasher } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
+import { createTestApp } from './create-test-app.js';
 
 const credentials = { email: 'jane@example.com', password: 'passw0rd!' };
 
@@ -13,13 +10,7 @@ describe('Auth (e2e)', () => {
   const api = () => request(app.getHttpServer());
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(PasswordHasher)
-      .useValue(new PasswordHasher({ logN: 10 }))
-      .compile();
-    app = moduleRef.createNestApplication();
-    configureApp(app);
-    await app.init();
+    app = await createTestApp();
     await api()
       .post('/users')
       .send({ name: 'Jane Doe', ...credentials })

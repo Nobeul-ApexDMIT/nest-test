@@ -3,6 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, QueryFailedError, Repository } from 'typeorm';
 import { User } from './user.entity.js';
 
+/** PostgreSQL's error code for breaking a unique constraint. */
+const UNIQUE_VIOLATION = '23505';
+
 @Injectable()
 export class UsersRepository {
   constructor(
@@ -59,8 +62,7 @@ async function rejectDuplicateEmail<T>(write: Promise<T>): Promise<T> {
   } catch (error) {
     if (
       error instanceof QueryFailedError &&
-      (error.driverError as { code?: string }).code ===
-        'SQLITE_CONSTRAINT_UNIQUE'
+      (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
     ) {
       throw new ConflictException('Email already registered');
     }

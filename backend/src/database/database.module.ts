@@ -9,8 +9,8 @@ import { CreateUsers1798329600000 } from './migrations/1798329600000-create-user
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
-        type: 'better-sqlite3',
-        database: config.get('DATABASE_FILE', { infer: true }),
+        type: 'postgres',
+        url: config.get('DATABASE_URL', { infer: true }),
         autoLoadEntities: true,
         synchronize: false,
         migrations: [CreateUsers1798329600000],
