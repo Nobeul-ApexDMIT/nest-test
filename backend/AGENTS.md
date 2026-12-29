@@ -8,7 +8,7 @@ Read the file for the area you are changing, and update it in the same change:
 
 - [docs/context/api.md](docs/context/api.md): endpoints, response shapes, request order, validation, rate limits
 - [docs/context/access-control.md](docs/context/access-control.md): login, roles, permissions, the permission seeder, escalation rules
-- [docs/context/data-and-storage.md](docs/context/data-and-storage.md): settings, migrations, queries, seeders, file storage
+- [docs/context/data-and-storage.md](docs/context/data-and-storage.md): settings, migrations, queries, seeders, files, background jobs
 
 ### Commands
 
@@ -31,10 +31,12 @@ src/
   app.module.ts    imports every module; the order matters for guards
   app.setup.ts     prefix, versioning, validation, response wrapper
   auth/            login, /auth/me, the JWT provider
-  users/           accounts, profile pictures, make-admin
+  users/           accounts, make-admin
+  files/           the files table for every entity, and the job that stores uploads
+  jobs/            background jobs in PostgreSQL (@nestjs/outbox)
   roles/           roles, permission checks, @RequirePermission()
   database/        connection, migrations/, seeds/
-  storage/         FileStorage with local and S3 drivers
+  storage/         picks the local or S3 disk (@nestjs/storage)
   rate-limit/      per-user limits, @StrictThrottle()
   config/          .env schema
   common/          response wrapper, id schemas
@@ -50,11 +52,13 @@ A feature is one folder: controller (HTTP only), service (rules), repository (qu
 - A new migration must also be listed in `src/database/database.module.ts`.
 - Return plain data: the response wrapper adds `{ statusCode, data }`.
 - Put app-wide HTTP setup in `app.setup.ts`, not `main.ts`, or the tests won't have it.
+- Slow work (files, email, other services) goes in a background job, not the request.
+- Deleting an entity that has files must also call `FilesRepository.removeAll()`.
 - Services are shared by all requests: never keep request data on `this`.
 
 ### Known gaps
 
-No password change or reset, email verification, refresh tokens or logout. Rate limits are per process, and `trust proxy` is not set.
+No password change or reset, email verification, refresh tokens or logout. Rate limits are per process, and `trust proxy` is not set. There is no screen or endpoint for jobs that were given up on.
 
 ## NestJS
 

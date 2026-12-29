@@ -40,9 +40,11 @@ export class AuthController {
   /** The permissions let a frontend hide what this user can't do. */
   @Can.Anyone()
   @Get('me')
-  me(@CurrentUser() user: User): UserResponse & { permissions: string[] } {
+  async me(
+    @CurrentUser() user: User,
+  ): Promise<UserResponse & { permissions: string[] }> {
     return {
-      ...this.usersService.toResponse(user),
+      ...(await this.usersService.toResponse(user)),
       permissions: rolePermissions(user.role),
     };
   }

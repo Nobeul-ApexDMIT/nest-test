@@ -60,6 +60,7 @@ describe('Users (e2e)', () => {
       email: jane.email,
       role: null,
       avatarUrl: null,
+      avatarStatus: null,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });

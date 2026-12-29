@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { RateLimitModule } from './rate-limit/rate-limit.module.js';
 import { RolesModule } from './roles/roles.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { UsersModule } from './users/users.module.js';
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     DatabaseModule,
     JobsModule,
+    StorageModule,
     AuthModule,
     RateLimitModule, // after AuthModule: it counts per signed-in user
     // Also after AuthModule. Its global guard refuses any route that doesn't say

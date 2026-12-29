@@ -4,12 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThan, Repository } from 'typeorm';
+import { type EntityManager, MoreThan, Repository } from 'typeorm';
 import {
   FOREIGN_KEY_VIOLATION,
   onViolation,
   UNIQUE_VIOLATION,
 } from '../database/constraint-errors.js';
+import { USER_AVATAR } from '../files/file-rules.js';
+import { FilesRepository, type Upload } from '../files/files.repository.js';
 import { User } from './user.entity.js';
 
 const emailTaken = () => new ConflictException('Email already registered');
@@ -18,6 +20,7 @@ const emailTaken = () => new ConflictException('Email already registered');
 export class UsersRepository {
   constructor(
     @InjectRepository(User) private readonly userOrm: Repository<User>,
+    private readonly files: FilesRepository,
   ) {}
 
   create(values: Pick<User, 'name' | 'email' | 'passwordHash'>): Promise<User> {
@@ -68,33 +71,42 @@ export class UsersRepository {
     return Boolean(result.affected);
   }
 
-  /** Returns the picture they had, or null when there is no such user. */
-  swapAvatar(
-    id: number,
-    avatarKey: string | null,
-  ): Promise<{ previousKey: string | null } | null> {
-    return this.userOrm.manager.transaction(async (manager) => {
-      // Locked, so two uploads at once can't both miss a file to clean up.
-      const user = await manager.findOne(User, {
-        where: { id },
-        select: { id: true, avatarKey: true },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!user) return null;
-      await manager.update(User, id, { avatarKey });
-      return { previousKey: user.avatarKey };
+  /** These three return false when there is no such user. */
+  async addAvatar(id: number, upload: Upload): Promise<boolean> {
+    const found = await this.whileLocked(id, (manager) =>
+      this.files.add(manager, USER_AVATAR, id, upload),
+    );
+    if (found) this.files.startJobs();
+    return found;
+  }
+
+  removeAvatar(id: number): Promise<boolean> {
+    return this.whileLocked(id, (manager) =>
+      this.files.remove(manager, USER_AVATAR, id),
+    );
+  }
+
+  delete(id: number): Promise<boolean> {
+    return this.whileLocked(id, async (manager) => {
+      await this.files.removeAll(manager, USER_AVATAR.ownerType, id);
+      await manager.delete(User, id);
     });
   }
 
-  /** Returns the picture they had, or null when there is no such user. */
-  async delete(id: number): Promise<{ avatarKey: string | null } | null> {
-    const result = await this.userOrm
-      .createQueryBuilder()
-      .delete()
-      .where({ id })
-      .returning('avatar_key')
-      .execute();
-    const [row] = result.raw as { avatar_key: string | null }[];
-    return row ? { avatarKey: row.avatar_key } : null;
+  /** The lock keeps a file from being added to a user who is being deleted. */
+  private whileLocked(
+    id: number,
+    work: (manager: EntityManager) => Promise<void>,
+  ): Promise<boolean> {
+    return this.userOrm.manager.transaction(async (manager) => {
+      const user = await manager.findOne(User, {
+        where: { id },
+        select: { id: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) return false;
+      await work(manager);
+      return true;
+    });
   }
 }

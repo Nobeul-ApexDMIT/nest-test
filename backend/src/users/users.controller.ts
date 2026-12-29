@@ -19,10 +19,11 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { minutes, Throttle } from '@nestjs/throttler';
 import { idParamSchema } from '../common/id.schema.js';
+import { MAX_AVATAR_BYTES } from '../files/avatar-image.js';
+import type { Upload } from '../files/files.repository.js';
 import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
 import { RequirePermission } from '../roles/require-permission.decorator.js';
 import { assignRoleSchema, type AssignRole } from '../roles/roles.schemas.js';
-import { MAX_AVATAR_BYTES } from './avatar-image.js';
 import type { UserPage, UserResponse } from './user-response.js';
 import type { User } from './user.entity.js';
 import {
@@ -77,22 +78,27 @@ export class UsersController {
     return this.usersService.update(actor, id, body);
   }
 
-  /** Your own profile picture: a multipart form with the image in "file". */
+  /**
+   * Your own profile picture: a multipart form with the image in "file".
+   * Answers 202 right away; a background job resizes and stores it.
+   */
   @Can.Anyone()
   @Throttle({ default: { ttl: minutes(1), limit: 10 } })
   @Put('me/avatar')
+  @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_AVATAR_BYTES, files: 1 },
+      defParamCharset: 'utf8', // or accented file names arrive garbled
     }),
   )
   setAvatar(
     @CurrentUser('id') id: number,
-    @UploadedFile() file?: { buffer: Buffer },
+    @UploadedFile() file?: Upload,
   ): Promise<UserResponse> {
     if (!file)
       throw new BadRequestException('Send a picture in the field "file"');
-    return this.usersService.setAvatar(id, file.buffer);
+    return this.usersService.setAvatar(id, file);
   }
 
   @Can.Anyone()

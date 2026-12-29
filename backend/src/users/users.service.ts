@@ -1,18 +1,18 @@
-import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import {
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { StorageDisk } from '@nestjs/storage';
+import { USER_AVATAR } from '../files/file-rules.js';
+import { FilesRepository, type Upload } from '../files/files.repository.js';
 import {
   coversRole,
   hasPermission,
   type PermissionName,
 } from '../roles/permissions.js';
 import { RolesRepository } from '../roles/roles.repository.js';
-import { FileStorage } from '../storage/file-storage.js';
-import { toAvatarImage } from './avatar-image.js';
 import {
   toUserResponse,
   type UserPage,
@@ -32,14 +32,29 @@ export class UsersService {
     private readonly usersRepository: UsersRepository,
     private readonly rolesRepository: RolesRepository,
     private readonly passwordHasher: PasswordHasher,
-    private readonly storage: FileStorage,
+    private readonly files: FilesRepository,
+    private readonly disk: StorageDisk,
   ) {}
 
-  toResponse(user: User): UserResponse {
-    return toUserResponse(
-      user,
-      user.avatarKey ? this.storage.url(user.avatarKey) : null,
+  async toResponse(user: User): Promise<UserResponse> {
+    const [response] = await this.toResponses([user]);
+    return response;
+  }
+
+  /** One query for everyone's pictures, however long the list. */
+  private async toResponses(users: User[]): Promise<UserResponse[]> {
+    const files = await this.files.findFor(
+      USER_AVATAR,
+      users.map(({ id }) => id),
     );
+    return users.map((user) => {
+      const own = files.filter(({ ownerId }) => ownerId === user.id);
+      const current = own.findLast(({ status }) => status === 'ready');
+      return toUserResponse(user, {
+        avatarUrl: current ? this.disk.url(current.key) : null,
+        avatarStatus: own.at(-1)?.status ?? null,
+      });
+    });
   }
 
   async create({ name, email, password }: CreateUser): Promise<UserResponse> {
@@ -52,7 +67,7 @@ export class UsersService {
   async list({ limit, cursor = 0 }: ListUsers): Promise<UserPage> {
     // One extra row tells whether there is a next page.
     const rows = await this.usersRepository.findAfter(cursor, limit + 1);
-    const items = rows.slice(0, limit).map((user) => this.toResponse(user));
+    const items = await this.toResponses(rows.slice(0, limit));
     return {
       items,
       nextCursor: rows.length > limit ? items[items.length - 1].id : null,
@@ -75,37 +90,23 @@ export class UsersService {
 
   async remove(actor: User, id: number): Promise<void> {
     await this.assertCanChange(actor, id, 'users.delete');
-    const deleted = await this.usersRepository.delete(id);
-    if (!deleted) throw new NotFoundException('User not found');
-    if (deleted.avatarKey) await this.storage.deleteQuietly(deleted.avatarKey);
-  }
-
-  async setAvatar(id: number, upload: Buffer): Promise<UserResponse> {
-    const image = await toAvatarImage(upload);
-    // A new name each time, so browsers never show a cached old picture.
-    const key = `avatars/${randomUUID()}.webp`;
-    await this.storage.put(key, image);
-    return this.replaceAvatar(id, key);
-  }
-
-  removeAvatar(id: number): Promise<UserResponse> {
-    return this.replaceAvatar(id, null);
-  }
-
-  private async replaceAvatar(
-    id: number,
-    key: string | null,
-  ): Promise<UserResponse> {
-    let swapped: Awaited<ReturnType<UsersRepository['swapAvatar']>> = null;
-    try {
-      swapped = await this.usersRepository.swapAvatar(id, key);
-    } finally {
-      // Not saved on the user, so nothing refers to the new file.
-      if (!swapped && key) await this.storage.deleteQuietly(key);
+    if (!(await this.usersRepository.delete(id))) {
+      throw new NotFoundException('User not found');
     }
-    if (!swapped) throw new NotFoundException('User not found');
-    if (swapped.previousKey) {
-      await this.storage.deleteQuietly(swapped.previousKey);
+  }
+
+  /** Answers before the picture is ready: avatarStatus says when it is. */
+  async setAvatar(id: number, upload: Upload): Promise<UserResponse> {
+    await USER_AVATAR.check(upload.buffer);
+    if (!(await this.usersRepository.addAvatar(id, upload))) {
+      throw new NotFoundException('User not found');
+    }
+    return this.toResponse(await this.getUser(id));
+  }
+
+  async removeAvatar(id: number): Promise<UserResponse> {
+    if (!(await this.usersRepository.removeAvatar(id))) {
+      throw new NotFoundException('User not found');
     }
     return this.toResponse(await this.getUser(id));
   }

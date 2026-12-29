@@ -25,10 +25,6 @@ export class User {
   @Column({ name: 'password_hash', type: 'varchar', select: false })
   passwordHash: string;
 
-  /** The profile picture's key in FileStorage. */
-  @Column({ name: 'avatar_key', type: 'varchar', length: 255, nullable: true })
-  avatarKey: string | null;
-
   @Index('IDX_users_role_id')
   @Column({ name: 'role_id', type: 'int', nullable: true })
   roleId: number | null;

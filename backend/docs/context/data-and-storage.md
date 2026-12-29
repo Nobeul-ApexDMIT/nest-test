@@ -14,7 +14,7 @@
 | `STORAGE_LOCAL_DIR`                                               | Folder for the local driver                                                                       |
 | `S3_BUCKET`, `S3_REGION`, `S3_PUBLIC_URL`                         | Required for `s3`                                                                                 |
 | `S3_ENDPOINT`                                                     | Only for S3-compatible services                                                                   |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                      | Read by the AWS client itself; not in the schema                                                  |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                      | Required for `s3`. Read by `S3Disk` itself; not in the schema                                     |
 
 `PORT` (default 3000) is read directly in `main.ts`.
 
@@ -34,12 +34,41 @@ PostgreSQL through TypeORM, with `synchronize: false`.
 
 ## Files
 
-Inject `FileStorage` (`src/storage/`), never a driver. `StorageModule` picks `LocalFileStorage` or `S3FileStorage` from `STORAGE_DRIVER`.
+Every uploaded file is a row in `files` (`src/files/`), whatever it belongs to. No other table has file columns.
 
-- Save only the key in the database (`users.avatar_key`) and build the URL with `storage.url(key)`, so files can move between drivers without changing rows.
-- Use a new random key for every upload: files are cached for a year.
-- **Files are public** to anyone with the URL. Private files need something else, such as signed URLs.
-- Order matters: store the new file, update the row, then remove the old file with `deleteQuietly()`.
-- Never store an uploaded image as it came. `toAvatarImage()` redraws JPEG, PNG and WebP as a 512x512 WebP, which rejects fakes and drops hidden data such as GPS coordinates.
-- With S3, the bucket or a CDN in front of it must allow public reads. The driver is tested against a stand-in server, not against AWS.
-- `@nestjs/storage` is the first-party package for this and has not been evaluated. Consider it before extending `src/storage/`.
+| Column                   | Meaning                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner_type`, `owner_id` | What it belongs to, such as `user` 5                                                                                                    |
+| `purpose`                | What it is for, such as `avatar`                                                                                                        |
+| `key`                    | Its place in storage. Build the link with `StorageDisk.url(key)`; it isn't saved, so changing the domain or driver needs no row changes |
+| `original_name`          | The uploader's file name. Anyone can choose it, so only display it                                                                      |
+| `mime_type`, `size`      | Of the stored file; null until it is ready                                                                                              |
+| `status`                 | `processing`, `ready` or `failed`                                                                                                       |
+
+To give another entity files:
+
+1. Add a `FileRule` to `src/files/file-rules.ts`: owner type, purpose, whether a new file replaces the old one (`single`), a quick check, and how to prepare it.
+2. In the entity's repository, lock its row and call `files.add(manager, RULE, id, upload)` in the same transaction, then `files.startJobs()`. `UsersRepository.addAvatar()` is the example.
+3. Call `files.removeAll()` in the transaction that deletes the entity. The database can't do it: a polymorphic link has no foreign key.
+4. Read them with `files.findFor(RULE, ids)`, one query for a whole list.
+
+An upload goes through these steps:
+
+1. The request checks the type and size, saves the row (`processing`), the bytes (`file_uploads`) and a `file.uploaded` job in one transaction, and answers 202.
+2. `FilesProcessor` prepares the file, stores it, marks the row `ready` and deletes the bytes. With `single`, the previous file goes only now.
+3. Files are always deleted from storage by a `file.removed` job, never in a request.
+
+- **Files are public** to anyone with the URL. Private files need a second disk with signed URLs.
+- Keys are random and never reused: files are cached for a year.
+- Never store an uploaded image as it came. `toAvatarImage()` redraws it as a 512x512 WebP, which rejects fakes and drops hidden data such as GPS coordinates.
+- `StorageModule` makes a `LocalDisk` or an `S3Disk` from `STORAGE_DRIVER`. Inject `StorageDisk`. With S3, the bucket or a CDN in front of it must allow public reads. It is tested against a stand-in server, not against AWS.
+
+## Background jobs
+
+`src/jobs/` sets up `@nestjs/outbox`: jobs are rows in the `nest_outbox` schema, so there is no Redis and a restart loses nothing. The package creates its own tables at startup, not through our migrations.
+
+- Add a job with `Outbox.add(manager, { topic, payload })` inside a transaction, and handle it with `@OnOutboxMessage()`. Pass `signal` on to slow calls: a job is cut off after 30 seconds.
+- **A job can run twice**, so make every handler safe to repeat.
+- A job that throws is retried 20 times over about half an hour or more, then moved to `nest_outbox.dead_letters`, and its file is marked `failed`. `OutboxDeadLetters.requeue()` runs it again. Nothing in the API does that yet.
+- Don't throw for a problem that a retry can't fix, such as a damaged picture: record it and return.
+- Jobs run inside the API process, two at a time. The seed and `make-admin` commands start the whole app, so they may pick up waiting jobs too.
