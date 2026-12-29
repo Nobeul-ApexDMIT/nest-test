@@ -1,0 +1,59 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { User } from './user.entity.js';
+
+@Injectable()
+export class UsersRepository {
+  constructor(
+    @InjectRepository(User) private readonly users: Repository<User>,
+  ) {}
+
+  create(values: Pick<User, 'name' | 'email' | 'passwordHash'>): Promise<User> {
+    return rejectDuplicateEmail(this.users.save(this.users.create(values)));
+  }
+
+  findAfter(cursor: number, take: number): Promise<User[]> {
+    return this.users.find({
+      where: { id: MoreThan(cursor) },
+      order: { id: 'ASC' },
+      take,
+    });
+  }
+
+  findById(id: number): Promise<User | null> {
+    return this.users.findOneBy({ id });
+  }
+
+  /** Returns false when there is no such user. */
+  async update(
+    id: number,
+    changes: Partial<Pick<User, 'name' | 'email'>>,
+  ): Promise<boolean> {
+    // A single UPDATE: save() would re-insert a user deleted in the meantime.
+    const result = await rejectDuplicateEmail(this.users.update(id, changes));
+    return Boolean(result.affected);
+  }
+
+  /** Returns false when there is no such user. */
+  async delete(id: number): Promise<boolean> {
+    const result = await this.users.delete(id);
+    return Boolean(result.affected);
+  }
+}
+
+/** The unique index decides, so two simultaneous requests can't both succeed. */
+async function rejectDuplicateEmail<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    if (
+      error instanceof QueryFailedError &&
+      (error.driverError as { code?: string }).code ===
+        'SQLITE_CONSTRAINT_UNIQUE'
+    ) {
+      throw new ConflictException('Email already registered');
+    }
+    throw error;
+  }
+}
