@@ -14,7 +14,6 @@ export async function createTestApp(): Promise<NestExpressApplication> {
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
-  await app.init();
 
   const dataSource = app.get(DataSource);
   const database = String(
@@ -25,7 +24,9 @@ export async function createTestApp(): Promise<NestExpressApplication> {
     throw new Error(`Refusing to wipe "${database}": not a _test database`);
   }
   await dataSource.dropDatabase(); // drops the tables, not the database itself
+  await dataSource.query('DROP SCHEMA IF EXISTS nest_outbox CASCADE');
   await dataSource.runMigrations();
   await new PermissionsSeeder(dataSource).run();
+  await app.init(); // last, since it starts the background jobs
   return app;
 }
