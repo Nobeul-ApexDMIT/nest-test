@@ -2,7 +2,12 @@ import { TokenService } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import type { Permission } from './../src/roles/permissions.js';
+import { DataSource } from 'typeorm';
+import {
+  PERMISSIONS,
+  PermissionsSeeder,
+} from './../src/database/seeds/permissions.seeder.js';
+import type { PermissionName } from './../src/roles/permissions.js';
 import { RolesRepository } from './../src/roles/roles.repository.js';
 import { UsersRepository } from './../src/users/users.repository.js';
 import { createTestApp } from './create-test-app.js';
@@ -13,7 +18,7 @@ describe('Roles and permissions (e2e)', () => {
   let count: number;
 
   /** A user with a new role of these permissions; 'admin'; or no role. */
-  const userWith = async (access: Permission[] | 'admin' | null) => {
+  const userWith = async (access: PermissionName[] | 'admin' | null) => {
     count += 1;
     const users = app.get(UsersRepository);
     const user = await users.create({
@@ -23,9 +28,11 @@ describe('Roles and permissions (e2e)', () => {
     });
     let roleId = access === 'admin' ? adminRoleId : null;
     if (Array.isArray(access)) {
-      const role = await app
-        .get(RolesRepository)
-        .create({ name: `role-${count}`, permissions: access });
+      const roles = app.get(RolesRepository);
+      const role = await roles.create({
+        name: `role-${count}`,
+        permissions: await roles.findPermissions(access),
+      });
       roleId = role.id;
     }
     await users.update(user.id, { roleId });
@@ -77,6 +84,46 @@ describe('Roles and permissions (e2e)', () => {
       .send({ permissions: [] })
       .expect(200);
     await user.as.get('/api/v1/users').expect(403);
+  });
+
+  it('syncs a changed permission list to the admin role only', async () => {
+    const admin = await userWith('admin');
+    const other = await userWith(['users.read', 'users.update']);
+    const seeder = new PermissionsSeeder(app.get(DataSource));
+    const permissionsOf = async (user: typeof admin) => {
+      const { body } = await user.as.get('/api/v1/auth/me').expect(200);
+      return body.data.permissions as string[];
+    };
+    expect(await permissionsOf(admin)).toEqual(
+      PERMISSIONS.map(({ name }) => name).sort(),
+    );
+
+    // One added, one removed, one with a new description.
+    const list = [
+      ...PERMISSIONS.filter(({ name }) => name !== 'users.update').map(
+        ({ name }) => ({ name, description: `New: ${name}` }),
+      ),
+      { name: 'products.create', description: 'Create products' },
+    ];
+    expect(await seeder.run(list)).toEqual({
+      added: ['products.create'],
+      removed: ['users.update'],
+      total: 6,
+    });
+    expect(await permissionsOf(admin)).toEqual(
+      list.map(({ name }) => name).sort(),
+    );
+    expect(await permissionsOf(other)).toEqual(['users.read']);
+    const { body } = await admin.as
+      .get('/api/v1/roles/permissions')
+      .expect(200);
+    expect(body.data).toContainEqual({
+      id: expect.any(Number),
+      name: 'users.read',
+      description: 'New: users.read',
+    });
+
+    expect(await seeder.run(list)).toMatchObject({ added: [], removed: [] });
   });
 
   it('refuses every guarded route without its permission', async () => {
@@ -208,7 +255,7 @@ describe('Roles and permissions (e2e)', () => {
       .expect(400);
     await as
       .post('/api/v1/roles')
-      .send({ name: 'x1', permissions: [], isSuper: true })
+      .send({ name: 'x1', permissions: [], isSystem: true })
       .expect(400);
     await as.put(`/api/v1/users/${other.id}/role`).send({}).expect(400);
     await as

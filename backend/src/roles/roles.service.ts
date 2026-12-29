@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { coversRole, hasPermission, type RoleHolder } from './permissions.js';
+import type { Permission } from './permission.entity.js';
 import { toRoleResponse, type RoleResponse } from './role-response.js';
 import type { Role } from './role.entity.js';
 import { RolesRepository } from './roles.repository.js';
@@ -17,13 +19,22 @@ export class RolesService {
     return (await this.rolesRepository.findAll()).map(toRoleResponse);
   }
 
+  listPermissions(): Promise<Permission[]> {
+    return this.rolesRepository.findPermissions();
+  }
+
   async findOne(id: number): Promise<RoleResponse> {
     return toRoleResponse(await this.getRole(id));
   }
 
-  async create(actor: RoleHolder, values: CreateRole): Promise<RoleResponse> {
-    assertCanGrant(actor, values.permissions);
-    return toRoleResponse(await this.rolesRepository.create(values));
+  async create(
+    actor: RoleHolder,
+    { name, permissions }: CreateRole,
+  ): Promise<RoleResponse> {
+    const granted = await this.getGrantable(actor, permissions);
+    return toRoleResponse(
+      await this.rolesRepository.create({ name, permissions: granted }),
+    );
   }
 
   async update(
@@ -32,7 +43,9 @@ export class RolesService {
     changes: UpdateRole,
   ): Promise<RoleResponse> {
     await this.getChangeableRole(actor, id);
-    assertCanGrant(actor, changes.permissions ?? []);
+    if (changes.permissions) {
+      await this.getGrantable(actor, changes.permissions);
+    }
     if (!(await this.rolesRepository.update(id, changes))) {
       throw new NotFoundException('Role not found');
     }
@@ -52,9 +65,31 @@ export class RolesService {
     return role;
   }
 
+  /** The permissions with these names, if they exist and the actor has them. */
+  private async getGrantable(
+    actor: RoleHolder,
+    names: string[],
+  ): Promise<Permission[]> {
+    const found = await this.rolesRepository.findPermissions(names);
+    const known = new Set(found.map(({ name }) => name));
+    const unknown = names.filter((name) => !known.has(name));
+    if (unknown.length > 0) {
+      throw new BadRequestException(
+        `Unknown permissions: ${unknown.join(', ')}`,
+      );
+    }
+    const missing = names.filter((name) => !hasPermission(actor, name));
+    if (missing.length > 0) {
+      throw new ForbiddenException(
+        `You cannot grant permissions you do not have: ${missing.join(', ')}`,
+      );
+    }
+    return found;
+  }
+
   private async getChangeableRole(actor: RoleHolder, id: number) {
     const role = await this.getRole(id);
-    if (role.isSuper) {
+    if (role.isSystem) {
       throw new ForbiddenException('The built-in admin role cannot be changed');
     }
     if (!coversRole(actor, role)) {
@@ -62,17 +97,5 @@ export class RolesService {
         'This role has permissions you do not have yourself',
       );
     }
-  }
-}
-
-function assertCanGrant(
-  actor: RoleHolder,
-  permissions: CreateRole['permissions'],
-): void {
-  const missing = permissions.filter((name) => !hasPermission(actor, name));
-  if (missing.length > 0) {
-    throw new ForbiddenException(
-      `You cannot grant permissions you do not have: ${missing.join(', ')}`,
-    );
   }
 }

@@ -36,7 +36,10 @@ export class UsersRepository {
   }
 
   findById(id: number): Promise<User | null> {
-    return this.userOrm.findOne({ where: { id }, relations: { role: true } });
+    return this.userOrm.findOne({
+      where: { id },
+      relations: { role: { permissions: true } },
+    });
   }
 
   /** Only for checking a password: the one query that reads the hash. */

@@ -15,6 +15,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "make-admin": "nest build && node dist/users/make-admin.js",
+    "seed:permissions": "nest build && node dist/database/seeds/seed-permissions.js",
     "seed": "nest build && node dist/database/seeds/seed.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",

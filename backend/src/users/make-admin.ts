@@ -19,9 +19,13 @@ async function makeAdmin() {
     const user = await app.get(UsersRepository).findCredentials(email);
     if (!user) throw new Error(`No user with the email ${email}`);
     const role = await app.get(RolesRepository).findByName('admin');
-    if (!role?.isSuper) throw new Error('The built-in admin role is missing');
+    if (!role?.isSystem) throw new Error('The built-in admin role is missing');
     await app.get(UsersRepository).update(user.id, { roleId: role.id });
-    new Logger('MakeAdmin').log(`${email} is now an admin`);
+    const logger = new Logger('MakeAdmin');
+    logger.log(`${email} is now an admin`);
+    if (role.permissions.length === 0) {
+      logger.warn('The admin role is empty: run "npm run seed:permissions"');
+    }
   } finally {
     await app.close();
   }

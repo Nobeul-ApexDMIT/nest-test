@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { idSchema } from '../common/id.schema.js';
-import { PERMISSIONS } from './permissions.js';
 
 const name = z
   .string()
@@ -12,8 +11,10 @@ const name = z
     /^[a-z][a-z0-9-]*$/,
     'Use letters, numbers and dashes, starting with a letter',
   );
+// Names from GET /roles/permissions; the service checks that they exist.
 const permissions = z
-  .array(z.enum(PERMISSIONS))
+  .array(z.string().trim().min(1).max(100))
+  .max(500)
   .transform((names) => [...new Set(names)]);
 
 export const createRoleSchema = z.strictObject({ name, permissions });

@@ -1,11 +1,11 @@
-import { rolePermissions, type Permission } from './permissions.js';
+import { rolePermissions } from './permissions.js';
 import type { Role } from './role.entity.js';
 
 export interface RoleResponse {
   id: number;
   name: string;
-  permissions: Permission[];
-  isSuper: boolean;
+  permissions: string[];
+  isSystem: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -15,7 +15,7 @@ export function toRoleResponse(role: Role): RoleResponse {
     id: role.id,
     name: role.name,
     permissions: rolePermissions(role),
-    isSuper: role.isSuper,
+    isSystem: role.isSystem,
     createdAt: role.createdAt,
     updatedAt: role.updatedAt,
   };

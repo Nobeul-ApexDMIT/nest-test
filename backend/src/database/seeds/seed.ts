@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { PermissionsSeeder } from './permissions.seeder.js';
 import { SeedModule } from './seed.module.js';
 import { StaffSeeder } from './staff.seeder.js';
 import { UsersSeeder } from './users.seeder.js';
@@ -13,9 +14,12 @@ async function seed() {
     logger: ['log', 'warn', 'error'],
   });
   try {
+    const permissions = await app.get(PermissionsSeeder).run();
     const staff = await app.get(StaffSeeder).run();
     const users = await app.get(UsersSeeder).run();
-    new Logger('Seed').log(`Users created: ${staff + users}`);
+    const logger = new Logger('Seed');
+    logger.log(`The admin role has all ${permissions.total} permissions`);
+    logger.log(`Users created: ${staff + users}`);
   } finally {
     await app.close();
   }

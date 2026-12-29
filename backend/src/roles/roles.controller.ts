@@ -11,11 +11,8 @@ import {
   Post,
 } from '@nestjs/common';
 import { idParamSchema } from '../common/id.schema.js';
-import {
-  PERMISSIONS,
-  type Permission,
-  type RoleHolder,
-} from './permissions.js';
+import type { Permission } from './permission.entity.js';
+import type { RoleHolder } from './permissions.js';
 import { RequirePermission } from './require-permission.decorator.js';
 import type { RoleResponse } from './role-response.js';
 import {
@@ -36,11 +33,11 @@ export class RolesController {
     return this.rolesService.list();
   }
 
-  /** The names a role can be given. Declared before :id, which would match it. */
+  /** What a role can be given. Declared before :id, which would match it. */
   @RequirePermission('roles.read')
   @Get('permissions')
-  permissions(): readonly Permission[] {
-    return PERMISSIONS;
+  listPermissions(): Promise<Permission[]> {
+    return this.rolesService.listPermissions();
   }
 
   @RequirePermission('roles.read')

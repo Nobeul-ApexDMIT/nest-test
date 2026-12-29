@@ -7,7 +7,7 @@ import {
 import {
   coversRole,
   hasPermission,
-  type Permission,
+  type PermissionName,
 } from '../roles/permissions.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import {
@@ -111,7 +111,7 @@ export class UsersService {
   private async assertCanChange(
     actor: User,
     id: number,
-    permission: Permission,
+    permission: PermissionName,
   ): Promise<void> {
     if (actor.id === id) return;
     assertPermission(actor, permission);
@@ -124,7 +124,7 @@ export class UsersService {
   }
 }
 
-function assertPermission(actor: User, permission: Permission): void {
+function assertPermission(actor: User, permission: PermissionName): void {
   if (!hasPermission(actor, permission)) {
     throw new ForbiddenException('You can only access your own account');
   }

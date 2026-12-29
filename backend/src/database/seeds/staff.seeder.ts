@@ -1,14 +1,14 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { Permission } from '../../roles/permissions.js';
+import type { PermissionName } from '../../roles/permissions.js';
 import type { Role } from '../../roles/role.entity.js';
 import { RolesRepository } from '../../roles/roles.repository.js';
 import { UsersRepository } from '../../users/users.repository.js';
 import { UsersService } from '../../users/users.service.js';
 import { SEED_PASSWORD } from './users.seeder.js';
 
-const SUPPORT_PERMISSIONS: Permission[] = ['users.read', 'users.update'];
+const SUPPORT_PERMISSIONS: PermissionName[] = ['users.read', 'users.update'];
 
-/** A "support" role, and one user for each of admin and support. */
+/** Run after PermissionsSeeder. A "support" role, and one user for each of admin and support. */
 @Injectable()
 export class StaffSeeder {
   constructor(
@@ -25,7 +25,8 @@ export class StaffSeeder {
       (await this.rolesRepository.findByName('support')) ??
       (await this.rolesRepository.create({
         name: 'support',
-        permissions: SUPPORT_PERMISSIONS,
+        permissions:
+          await this.rolesRepository.findPermissions(SUPPORT_PERMISSIONS),
       }));
     return (
       Number(await this.addUser('Admin User', 'admin@example.com', admin)) +

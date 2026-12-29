@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
+import { PermissionsSeeder } from './../src/database/seeds/permissions.seeder.js';
 
 /** The real app on an empty, freshly migrated test database. */
 export async function createTestApp(): Promise<INestApplication<App>> {
@@ -26,5 +27,6 @@ export async function createTestApp(): Promise<INestApplication<App>> {
   }
   await dataSource.dropDatabase(); // drops the tables, not the database itself
   await dataSource.runMigrations();
+  await new PermissionsSeeder(dataSource).run();
   return app;
 }

@@ -13,7 +13,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { StrictThrottle } from '../rate-limit/strict-throttle.decorator.js';
-import { rolePermissions, type Permission } from '../roles/permissions.js';
+import { rolePermissions } from '../roles/permissions.js';
 import { toUserResponse, type UserResponse } from '../users/user-response.js';
 import type { User } from '../users/user.entity.js';
 import { loginSchema, type Login } from './auth.schemas.js';
@@ -36,7 +36,7 @@ export class AuthController {
   /** The permissions let a frontend hide what this user can't do. */
   @Can.Anyone()
   @Get('me')
-  me(@CurrentUser() user: User): UserResponse & { permissions: Permission[] } {
+  me(@CurrentUser() user: User): UserResponse & { permissions: string[] } {
     return {
       ...toUserResponse(user),
       permissions: rolePermissions(user.role),
