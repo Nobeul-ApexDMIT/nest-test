@@ -69,6 +69,6 @@ An upload goes through these steps:
 
 - Add a job with `Outbox.add(manager, { topic, payload })` inside a transaction, and handle it with `@OnOutboxMessage()`. Pass `signal` on to slow calls: a job is cut off after 30 seconds.
 - **A job can run twice**, so make every handler safe to repeat.
-- A job that throws is retried 20 times over about half an hour or more, then moved to `nest_outbox.dead_letters`, and its file is marked `failed`. `OutboxDeadLetters.requeue()` runs it again. Nothing in the API does that yet.
+- A job that throws gets 20 attempts, over half an hour or more, and is then moved to `nest_outbox.dead_letters`, and its file is marked `failed`. `OutboxDeadLetters.requeue()` runs it again. Nothing in the API does that yet.
 - Don't throw for a problem that a retry can't fix, such as a damaged picture: record it and return.
 - Jobs run inside the API process, two at a time. The seed and `make-admin` commands start the whole app, so they may pick up waiting jobs too.

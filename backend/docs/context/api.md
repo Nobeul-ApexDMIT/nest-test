@@ -32,8 +32,6 @@ There is no endpoint for changing a password, resetting it, refreshing a token o
 - Each resource has one mapper (`toUserResponse`, `toRoleResponse`) that names every public field. Use `UsersService.toResponse()` for users, since it also adds the picture. Never return an entity.
 - A user has `avatarUrl`, the picture to show now, and `avatarStatus`, the state of the latest upload: `processing`, `ready`, `failed`, or null without one. After an upload the old picture stays in `avatarUrl` until the new one is ready, so a client polls `GET /auth/me` until the status is no longer `processing`.
 
-- Uploaded files are validated on the route by a pipe. `PictureFilePipe` requires a JPEG, PNG or WebP, judged by content and not by name. Anything else, such as GIF, AVIF, TIFF, SVG or HEIC, is a 400.
-
 ## What happens to a request
 
 1. Files under `/uploads` are served first, without any guard (local storage only).
@@ -52,5 +50,6 @@ Counters are in memory: they reset on restart and are not shared between instanc
 - Zod schemas in `<feature>.schemas.ts`, passed as `@Body({ schema })`, `@Query({ schema })` or `@Param('id', { schema: idParamSchema })`. A parameter without a `schema` is not validated.
 - Use `z.strictObject()`, so unknown fields are a 400. An update schema is `.partial()` plus a check that something was sent.
 - Ids: `idSchema` in JSON bodies, `idParamSchema` in paths and queries (`src/common/id.schema.ts`). Both stop at 2147483647, the largest PostgreSQL integer.
+- Uploaded files: `@UploadedFile(PictureFilePipe)` requires a JPEG (`.jpg` is the same format), PNG or WebP, judged by content and not by name. Anything else, such as GIF, AVIF, TIFF, SVG or HEIC, is a 400. The list is `ALLOWED_PICTURES` in `src/files/avatar-image.ts`; the 5 MB limit is on the route's `FileInterceptor`.
 - Free text needs a check for control characters: PostgreSQL rejects the null character with an error that becomes a 500.
 - Import inferred types with `type`. In a decorated method the build fails without it. Import injected classes without `type`, or injection fails at startup.
