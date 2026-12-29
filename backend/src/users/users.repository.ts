@@ -6,15 +6,15 @@ import { User } from './user.entity.js';
 @Injectable()
 export class UsersRepository {
   constructor(
-    @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectRepository(User) private readonly userOrm: Repository<User>,
   ) {}
 
   create(values: Pick<User, 'name' | 'email' | 'passwordHash'>): Promise<User> {
-    return rejectDuplicateEmail(this.users.save(this.users.create(values)));
+    return rejectDuplicateEmail(this.userOrm.save(this.userOrm.create(values)));
   }
 
   findAfter(cursor: number, take: number): Promise<User[]> {
-    return this.users.find({
+    return this.userOrm.find({
       where: { id: MoreThan(cursor) },
       order: { id: 'ASC' },
       take,
@@ -22,7 +22,7 @@ export class UsersRepository {
   }
 
   findById(id: number): Promise<User | null> {
-    return this.users.findOneBy({ id });
+    return this.userOrm.findOneBy({ id });
   }
 
   /** Returns false when there is no such user. */
@@ -31,13 +31,13 @@ export class UsersRepository {
     changes: Partial<Pick<User, 'name' | 'email'>>,
   ): Promise<boolean> {
     // A single UPDATE: save() would re-insert a user deleted in the meantime.
-    const result = await rejectDuplicateEmail(this.users.update(id, changes));
+    const result = await rejectDuplicateEmail(this.userOrm.update(id, changes));
     return Boolean(result.affected);
   }
 
   /** Returns false when there is no such user. */
   async delete(id: number): Promise<boolean> {
-    const result = await this.users.delete(id);
+    const result = await this.userOrm.delete(id);
     return Boolean(result.affected);
   }
 }

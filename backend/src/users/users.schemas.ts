@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { User } from './user.entity.js';
 
 const name = z.string().trim().min(2).max(100);
 // Lowercased so that the unique index treats A@x.com and a@x.com as one address.
@@ -28,24 +27,3 @@ export const listUsersSchema = z.strictObject({
   cursor: z.coerce.number().int().positive().optional(),
 });
 export type ListUsers = z.infer<typeof listUsersSchema>;
-
-export type UserResponse = Pick<
-  User,
-  'id' | 'name' | 'email' | 'createdAt' | 'updatedAt'
->;
-
-export interface UserPage {
-  items: UserResponse[];
-  nextCursor: number | null;
-}
-
-/** Lists the public fields one by one, so a new column is private by default. */
-export function toUserResponse(user: User): UserResponse {
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt,
-  };
-}
